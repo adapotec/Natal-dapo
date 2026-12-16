@@ -30,6 +30,8 @@ interface StorySlot {
   title: string;
   caption: string;
   aspectClass: string;
+  colSpanClass: string;
+  objectPositionClass: string;
   parallaxOffset: boolean;
 }
 
@@ -130,39 +132,48 @@ export function PortalImmersiveClient({
       fileHint: "public/portal/momento-1.jpg",
       tag: "Acolhimento",
       title: "Presença viva no território",
-      caption: "Conexão direta com as famílias cadastradas no Novo Angelim e entorno.",
-      aspectClass: "aspect-[4/5]",
+      caption: "Entrega presencial que fortalece vínculos e garante alimento na mesa.",
+      aspectClass: "aspect-[3/4]",
+      colSpanClass: "lg:col-span-4",
+      objectPositionClass: "object-top",
       parallaxOffset: false,
     },
     {
       id: "momento-2",
       src: photos.momento2,
       fileHint: "public/portal/momento-2.jpg",
-      tag: "Alimentação",
-      title: "Mesa farta com dignidade",
-      caption: "Cada cesta básica entregue reforça a segurança alimentar das famílias.",
-      aspectClass: "aspect-[4/3]",
+      tag: "Cestas Básicas",
+      title: "Cestas montadas pela rede",
+      caption: "Arrecadação transformada em cestas completas prontas para distribuição.",
+      aspectClass: "aspect-[3/4]",
+      colSpanClass: "lg:col-span-4",
+      objectPositionClass: "object-center",
       parallaxOffset: true,
-    },
-    {
-      id: "momento-3",
-      src: photos.momento3,
-      fileHint: "public/portal/momento-3.jpg",
-      tag: "Infância",
-      title: "Brinquedos por idade",
-      caption: "Presentes pensados com carinho para crianças e jovens de 0 a 17 anos.",
-      aspectClass: "aspect-[4/3]",
-      parallaxOffset: false,
     },
     {
       id: "momento-4",
       src: photos.momento4,
       fileHint: "public/portal/momento-4.jpg",
-      tag: "Rede Solidária",
-      title: "Voluntários e parceiros",
-      caption: "Força coletiva que transforma doações em entregas organizadas no Dia D.",
-      aspectClass: "aspect-[4/5]",
-      parallaxOffset: true,
+      tag: "Dia D",
+      title: "Organização com dignidade",
+      caption: "Senhas nominais e conferência ágil que respeitam o tempo de cada família.",
+      aspectClass: "aspect-[3/4]",
+      colSpanClass: "lg:col-span-4",
+      objectPositionClass: "object-center",
+      parallaxOffset: false,
+    },
+    {
+      id: "momento-3",
+      src: photos.momento3,
+      fileHint: "public/portal/momento-3.jpg",
+      tag: "Equipe em Campo",
+      title: "Voluntários que fazem o Natal acontecer",
+      caption:
+        "Força coletiva e cuidado em cada entrega realizada junto às famílias do Novo Angelim, Vila Sapo e entorno.",
+      aspectClass: "aspect-[16/9] lg:aspect-[21/9]",
+      colSpanClass: "sm:col-span-2 lg:col-span-12",
+      objectPositionClass: "object-[50%_22%]",
+      parallaxOffset: false,
     },
   ];
 
@@ -363,12 +374,12 @@ export function PortalImmersiveClient({
                 }}
               >
                 {photos.hero ? (
-                  <div className="relative mx-auto max-w-[290px] sm:max-w-[390px] lg:max-w-[460px]">
+                  <div className="relative mx-auto flex justify-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photos.hero}
                       alt={`Natal Solidário Àdapo ${anoAtivo}`}
-                      className="w-full h-auto max-h-[430px] object-contain drop-shadow-[0_28px_48px_rgba(43,33,24,0.48)] rounded-2xl"
+                      className="h-[330px] sm:h-[420px] lg:h-[480px] w-auto object-contain drop-shadow-[0_28px_48px_rgba(43,33,24,0.48)]"
                     />
                   </div>
                 ) : (
@@ -606,13 +617,13 @@ export function PortalImmersiveClient({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-start">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-6 items-start">
               {storySlots.map((slot) => (
                 <article
                   key={slot.id}
                   className={`group rounded-2xl border border-[#E8E1D6] bg-white overflow-hidden shadow-xs hover:shadow-md transition-shadow lg:will-change-transform ${
-                    slot.parallaxOffset ? "lg:mt-8" : ""
-                  }`}
+                    slot.colSpanClass
+                  } ${slot.parallaxOffset ? "lg:mt-8" : ""}`}
                   style={
                     slot.parallaxOffset
                       ? {
@@ -632,7 +643,7 @@ export function PortalImmersiveClient({
                         <img
                           src={slot.src}
                           alt={slot.title}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className={`h-full w-full object-cover ${slot.objectPositionClass} transition-transform duration-500 group-hover:scale-105`}
                         />
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#2B2118]/75 via-[#2B2118]/20 to-transparent" />
                       </>

@@ -499,9 +499,7 @@ export function EsperaClient({
                           <Badge tone="warning">Gênero pendente</Badge>
                         )}
                         {child?.necessidade_especial && (
-                          <Badge tone="danger">
-                            Atípica: {child.necessidade_especial}
-                          </Badge>
+                          <Badge tone="crimson">Prioridade</Badge>
                         )}
                       </div>
                     )}

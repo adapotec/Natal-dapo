@@ -35,14 +35,15 @@ export function resolvePortalPhoto(baseName: string): string | null {
 
 export function getPortalPhotos(): PortalPhotosMap {
   const momento1 = resolvePortalPhoto("momento-1");
+  const momento3 = resolvePortalPhoto("momento-3");
   return {
     hero: resolvePortalPhoto("hero"),
     momento1,
     momento2: resolvePortalPhoto("momento-2"),
-    momento3: resolvePortalPhoto("momento-3"),
+    momento3,
     momento4: resolvePortalPhoto("momento-4"),
     edicao2024: resolvePortalPhoto("edicao-2024"),
     edicao2025: resolvePortalPhoto("edicao-2025"),
-    loginBg: resolvePortalPhoto("login-bg") ?? momento1,
+    loginBg: resolvePortalPhoto("login-bg") ?? momento3 ?? momento1,
   };
 }

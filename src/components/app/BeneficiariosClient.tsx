@@ -720,7 +720,7 @@ export function BeneficiariosClient({
                           {b.nome_responsavel}
                         </h2>
                         {b.pendencias_validacao && <Badge tone="warning">Revisar</Badge>}
-                        {hasSpecial && <Badge tone="info">Atípica</Badge>}
+                        {hasSpecial && <Badge tone="crimson">Prioridade</Badge>}
                       </div>
 
                       {b.criancas.length > 0 && (

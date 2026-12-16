@@ -528,9 +528,7 @@ export function FamiliaFichaModal({
                           {c.nome}
                         </p>
                         {c.necessidade_especial && (
-                          <Badge tone="warning">
-                            Atípica: {c.necessidade_especial}
-                          </Badge>
+                          <Badge tone="crimson">Prioridade</Badge>
                         )}
                       </div>
                       {sb ? (
