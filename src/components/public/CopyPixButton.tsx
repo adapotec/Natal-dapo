@@ -21,7 +21,7 @@ export function CopyPixButton({ pixKey }: { pixKey: string }) {
       type="button"
       onClick={handleCopy}
       aria-label="Copiar chave Pix oficial"
-      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--raw-amarelo)] px-3.5 py-2 text-xs font-bold text-[#2B2118] hover:brightness-105 transition cursor-pointer shrink-0 shadow-xs"
+      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--raw-amarelo)] px-4 py-2 text-xs font-bold text-[#2B2118] hover:brightness-105 transition cursor-pointer shrink-0 shadow-xs"
     >
       {copied ? (
         <>

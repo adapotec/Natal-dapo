@@ -18,9 +18,9 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = "elo-natal-theme";
-const PALETTE_STORAGE_KEY = "elo-natal-palette";
-const BG_STYLE_STORAGE_KEY = "elo-natal-bg-style";
-const DEFAULT_SNAPSHOT = "light|laranja|sutil";
+const PALETTE_STORAGE_KEY = "elo-natal-palette-v2";
+const BG_STYLE_STORAGE_KEY = "elo-natal-bg-style-v2";
+const DEFAULT_SNAPSHOT = "light|vermelho|imersivo";
 
 const listeners = new Set<() => void>();
 
@@ -45,10 +45,12 @@ function getThemeSnapshot(): string {
 
     const savedPalette = localStorage.getItem(PALETTE_STORAGE_KEY);
     const palette: ThemePalette =
-      savedPalette === "vermelho" || savedPalette === "verde" ? savedPalette : "laranja";
+      savedPalette === "laranja" || savedPalette === "verde"
+        ? savedPalette
+        : "vermelho";
 
     const savedBgStyle = localStorage.getItem(BG_STYLE_STORAGE_KEY);
-    const bgStyle: BgStyleMode = savedBgStyle === "imersivo" ? "imersivo" : "sutil";
+    const bgStyle: BgStyleMode = savedBgStyle === "sutil" ? "sutil" : "imersivo";
 
     return `${theme}|${palette}|${bgStyle}`;
   } catch {

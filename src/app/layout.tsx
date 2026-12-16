@@ -24,7 +24,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#F2632D",
+  themeColor: "#B91C1C",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -53,8 +53,8 @@ export default function RootLayout({
     <html
       lang="pt-BR"
       data-theme="light"
-      data-palette="laranja"
-      data-bg-style="sutil"
+      data-palette="vermelho"
+      data-bg-style="imersivo"
       className={`${inter.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >
