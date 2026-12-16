@@ -1,0 +1,47 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Env files (never commit secrets)
+.env*
+!.env.example
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# LGPD: Dados pessoais das planilhas legadas nunca devem ir para o repositório
+/Banco de dados anterior/
+/dados-organizados/
+
+# Assets brutos (a logo usada no app está em /public/logo/)
+/Imagens/
+
+# Python cache (.agent scripts)
+__pycache__/
+*.py[cod]

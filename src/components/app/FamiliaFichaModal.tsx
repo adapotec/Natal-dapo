@@ -1,0 +1,966 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Baby, Gift, Package, Plus, UserCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  FAIXAS_ETARIAS,
+  GENEROS_CRIANCA,
+  REGIOES_CANONICAS,
+  STATUS_CONTATO_META,
+  STATUS_CONTATO_OPTIONS,
+  type SaldoEstoqueResponse,
+  type StatusContato,
+} from "@/lib/domain/constants";
+import {
+  calcularFaixaEtaria,
+  sanitizarCampoTelefone,
+  traduzirErroRpc,
+} from "@/lib/domain/normalizers";
+import type { Tables, TablesUpdate } from "@/types/database.types";
+import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import {
+  FieldLabel,
+  swissInputClass,
+  swissSelectClass,
+} from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
+import {
+  ProgressStepper,
+  type StepItem,
+} from "@/components/ui/ProgressStepper";
+import { TicketStub } from "@/components/ui/TicketStub";
+
+export type BeneficiarioCompleto = Tables<"beneficiarios"> & {
+  criancas: Tables<"criancas">[];
+  senhas: Tables<"senhas">[];
+  lista_espera: Tables<"lista_espera">[];
+};
+
+function buildFamilySteps(b: BeneficiarioCompleto): StepItem[] {
+  const contacted = ["mensagem_enviada", "contato_presencial"].includes(
+    b.status_contato
+  );
+  const contactAlert = ["sem_resposta", "numero_invalido"].includes(
+    b.status_contato
+  );
+
+  const activeTickets = b.senhas.filter((s) => s.status !== "cancelada");
+  const hasAnyTicket = activeTickets.length > 0;
+  const hasWaitlist = b.lista_espera.some((w) => w.status === "aguardando");
+  const delivered = activeTickets.some((s) => s.status === "entregue");
+
+  return [
+    { label: "Cadastrada", state: "done" },
+    {
+      label: "Contatada",
+      state: contacted || hasAnyTicket ? "done" : contactAlert ? "waitlist" : "pending",
+    },
+    {
+      label: hasWaitlist && !hasAnyTicket ? "Em Espera" : "Senha C/B",
+      state: hasAnyTicket ? "done" : hasWaitlist ? "waitlist" : "pending",
+    },
+    {
+      label: "Entregue",
+      state: delivered ? "done" : hasWaitlist && hasAnyTicket ? "waitlist" : "pending",
+    },
+  ];
+}
+
+export function FamiliaFichaModal({
+  family,
+  edicaoId,
+  userId,
+  saldo,
+  open,
+  onClose,
+}: {
+  family: BeneficiarioCompleto | null;
+  edicaoId: string;
+  userId: string;
+  saldo: SaldoEstoqueResponse | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const supabase = createClient();
+
+  const [tab, setTab] = useState<"senhas" | "cadastro">("senhas");
+  const [cestaInput, setCestaInput] = useState("");
+  const [toyInputs, setToyInputs] = useState<Record<string, string>>({});
+  const [actionLoading, setActionLoading] = useState(false);
+  const [modalFeedback, setModalFeedback] = useState<{
+    type: "ok" | "err";
+    msg: string;
+  } | null>(null);
+
+  const [novaCriNome, setNovaCriNome] = useState("");
+  const [novaCriIdade, setNovaCriIdade] = useState("");
+  const [novaCriGen, setNovaCriGen] = useState<"feminino" | "masculino">("feminino");
+  const [novaCriNec, setNovaCriNec] = useState("");
+
+  const [formState, setFormState] = useState<{
+    id: string;
+    nome_responsavel: string;
+    nome_conjuge: string;
+    contato: string;
+    contato_secundario: string;
+    referencia_contato: string;
+    email: string;
+    regiao: string;
+    endereco: string;
+    status_contato: StatusContato;
+    observacao: string;
+    favorito: boolean;
+  } | null>(null);
+
+  if (!family) return null;
+
+  const activeForm =
+    formState && formState.id === family.id
+      ? formState
+      : {
+          id: family.id,
+          nome_responsavel: family.nome_responsavel,
+          nome_conjuge: family.nome_conjuge ?? "",
+          contato: family.contato ?? "",
+          contato_secundario: family.contato_secundario ?? "",
+          referencia_contato: family.referencia_contato ?? "",
+          email: family.email ?? "",
+          regiao: family.regiao ?? "",
+          endereco: family.endereco ?? "",
+          status_contato: (family.status_contato as StatusContato) ?? "aguardando_contato",
+          observacao: family.observacao ?? "",
+          favorito: Boolean(family.favorito),
+        };
+
+  function getToySaldoForChild(faixa: string | null, genero: string | null): number {
+    if (!saldo || !faixa || !genero) return 0;
+    const esp =
+      saldo.brinquedos_matriz.find(
+        (m) => m.faixa_etaria === faixa && m.genero === genero
+      )?.disponivel ?? 0;
+    const uni =
+      saldo.brinquedos_matriz.find(
+        (m) => m.faixa_etaria === faixa && m.genero === "unissex"
+      )?.disponivel ?? 0;
+    return esp + uni;
+  }
+
+  async function handleSaveFamily(e: React.FormEvent) {
+    e.preventDefault();
+    if (!family) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+
+    const telInfo = sanitizarCampoTelefone(activeForm.contato);
+    const secTel = activeForm.contato_secundario.trim()
+      ? sanitizarCampoTelefone(activeForm.contato_secundario).contato
+      : null;
+
+    const patch: TablesUpdate<"beneficiarios"> = {
+      nome_responsavel: activeForm.nome_responsavel.trim(),
+      nome_conjuge: activeForm.nome_conjuge.trim() || null,
+      contato: telInfo.contato,
+      contato_secundario: secTel,
+      referencia_contato: activeForm.referencia_contato.trim() || null,
+      email: activeForm.email.trim() || null,
+      regiao: activeForm.regiao.trim() || null,
+      endereco: activeForm.endereco.trim() || null,
+      status_contato: activeForm.status_contato,
+      observacao: activeForm.observacao.trim() || null,
+      favorito: activeForm.favorito,
+      pendencias_validacao:
+        telInfo.contato?.length === 11 && activeForm.regiao.trim()
+          ? null
+          : telInfo.alerta ?? family.pendencias_validacao,
+    };
+
+    if (activeForm.status_contato === "aguardando_contato") {
+      patch.ultimo_contato_em = null;
+      patch.ultimo_contato_por = null;
+    }
+
+    const { error } = await supabase
+      .from("beneficiarios")
+      .update(patch)
+      .eq("id", family.id);
+
+    setActionLoading(false);
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({ type: "ok", msg: "Ficha da família atualizada!" });
+    router.refresh();
+  }
+
+  async function handleUpdateChild(
+    childId: string,
+    nome: string,
+    idadeStr: string,
+    genero: string,
+    necessidade: string
+  ) {
+    if (!nome.trim()) {
+      setModalFeedback({ type: "err", msg: "O nome da criança é obrigatório." });
+      return;
+    }
+    setActionLoading(true);
+    setModalFeedback(null);
+    const idade = idadeStr.trim() === "" ? null : Number(idadeStr);
+    const faixa = calcularFaixaEtaria(idade);
+
+    const { error } = await supabase
+      .from("criancas")
+      .update({
+        nome: nome.trim(),
+        idade: idade !== null && !Number.isNaN(idade) ? idade : null,
+        faixa_etaria: faixa,
+        genero: genero === "feminino" || genero === "masculino" ? genero : null,
+        necessidade_especial: necessidade.trim() || null,
+      })
+      .eq("id", childId);
+
+    setActionLoading(false);
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({ type: "ok", msg: "Dados da criança atualizados!" });
+    router.refresh();
+  }
+
+  async function handleAddChild(e: React.FormEvent) {
+    e.preventDefault();
+    if (!family || !novaCriNome.trim()) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+    const idade = novaCriIdade.trim() === "" ? null : Number(novaCriIdade);
+    const faixa = calcularFaixaEtaria(idade);
+
+    const { error } = await supabase.from("criancas").insert({
+      beneficiario_id: family.id,
+      nome: novaCriNome.trim(),
+      idade: idade !== null && !Number.isNaN(idade) ? idade : null,
+      faixa_etaria: faixa,
+      genero: novaCriGen,
+      necessidade_especial: novaCriNec.trim() || null,
+    });
+
+    setActionLoading(false);
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setNovaCriNome("");
+    setNovaCriIdade("");
+    setNovaCriNec("");
+    setModalFeedback({ type: "ok", msg: "Criança adicionada à família!" });
+    router.refresh();
+  }
+
+  async function handleVincularCesta() {
+    if (!family || !cestaInput.trim()) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+    const { error } = await supabase.rpc("vincular_senha_cesta", {
+      p_edicao_id: edicaoId,
+      p_beneficiario_id: family.id,
+      p_numero_senha: cestaInput,
+    });
+    setActionLoading(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setCestaInput("");
+    setModalFeedback({ type: "ok", msg: "Senha de cesta vinculada com sucesso!" });
+    router.refresh();
+  }
+
+  async function handleVincularBrinquedo(criancaId: string) {
+    if (!family) return;
+    const rawNum = toyInputs[criancaId] ?? "";
+    if (!rawNum.trim()) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+
+    const { error } = await supabase.rpc("vincular_senha_brinquedo", {
+      p_edicao_id: edicaoId,
+      p_beneficiario_id: family.id,
+      p_crianca_id: criancaId,
+      p_numero_senha: rawNum,
+    });
+    setActionLoading(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setToyInputs((prev) => ({ ...prev, [criancaId]: "" }));
+    setModalFeedback({ type: "ok", msg: "Senha de brinquedo vinculada com sucesso!" });
+    router.refresh();
+  }
+
+  async function handleWaitlistCesta() {
+    if (!family) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+    const { error } = await supabase.from("lista_espera").insert({
+      edicao_id: edicaoId,
+      beneficiario_id: family.id,
+      crianca_id: null,
+      tipo: "cesta",
+      status: "aguardando",
+      observacao: "Aguardando disponibilidade de cesta",
+      created_by: userId,
+    });
+    setActionLoading(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({ type: "ok", msg: "Família incluída na Lista de Espera (Cesta)." });
+    router.refresh();
+  }
+
+  async function handleWaitlistBrinquedo(c: Tables<"criancas">) {
+    if (!family) return;
+    if (!c.faixa_etaria || !c.genero) {
+      setModalFeedback({
+        type: "err",
+        msg: "Salve idade e gênero da criança antes de incluí-la na Lista de Espera.",
+      });
+      return;
+    }
+    setActionLoading(true);
+    setModalFeedback(null);
+    const hasCesta = family.senhas.some(
+      (s) => s.tipo === "cesta" && s.status !== "cancelada"
+    );
+
+    const { error } = await supabase.from("lista_espera").insert({
+      edicao_id: edicaoId,
+      beneficiario_id: family.id,
+      crianca_id: c.id,
+      tipo: "brinquedo",
+      faixa_etaria_esperada: c.faixa_etaria,
+      genero_esperado: c.genero,
+      status: "aguardando",
+      observacao: hasCesta
+        ? "Família retirou cesta; aguarda apenas brinquedo"
+        : "Aguardando disponibilidade de brinquedo",
+      created_by: userId,
+    });
+    setActionLoading(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({
+      type: "ok",
+      msg: `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}).`,
+    });
+    router.refresh();
+  }
+
+  const sc = family.senhas.find(
+    (s) => s.tipo === "cesta" && s.status !== "cancelada"
+  );
+  const ec = family.lista_espera.find(
+    (e) => e.tipo === "cesta" && e.status === "aguardando"
+  );
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setModalFeedback(null);
+          onClose();
+        }
+      }}
+      title={family.nome_responsavel}
+      description={
+        family.pendencias_validacao
+          ? `Pendências cadastrais: ${family.pendencias_validacao}`
+          : `${family.regiao ?? "Sem região"} • ${family.criancas.length} criança(s)`
+      }
+      maxWidthClass="max-w-3xl"
+    >
+      <div className="space-y-5">
+        <ProgressStepper steps={buildFamilySteps(family)} />
+
+        {/* Navegação interna limpa no Modal */}
+        <div
+          role="tablist"
+          aria-label="Seções da ficha familiar"
+          className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-1 text-xs font-bold"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "senhas"}
+            onClick={() => setTab("senhas")}
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 sm:px-3.5 py-2 text-center transition cursor-pointer ${
+              tab === "senhas"
+                ? "bg-[var(--bg-elevated)] text-[var(--color-primary)] shadow-2xs"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <Gift className="h-3.5 w-3.5 shrink-0" />
+            <span>Senhas &amp; Crianças ({family.criancas.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "cadastro"}
+            onClick={() => setTab("cadastro")}
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 sm:px-3.5 py-2 text-center transition cursor-pointer ${
+              tab === "cadastro"
+                ? "bg-[var(--bg-elevated)] text-[var(--color-primary)] shadow-2xs"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <UserCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Ficha &amp; Status</span>
+          </button>
+        </div>
+
+        {modalFeedback && (
+          <Alert variant={modalFeedback.type === "ok" ? "success" : "error"}>
+            {modalFeedback.msg}
+          </Alert>
+        )}
+
+        {tab === "senhas" ? (
+          <div className="space-y-5">
+            {/* 1. Senha de Cesta */}
+            <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-4 space-y-3">
+              <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+                <Package className="h-4 w-4 text-[var(--color-success)]" />
+                Senha de Cesta Básica (Saldo livre: {saldo?.cestas.disponivel ?? 0})
+              </h3>
+
+              {sc ? (
+                <TicketStub
+                  tipo="cesta"
+                  numero={sc.numero_senha}
+                  status={sc.status as "senha_entregue" | "entregue" | "cancelada"}
+                  subtitle="Cesta Básica da Família"
+                  compact
+                />
+              ) : (saldo?.cestas.disponivel ?? 0) <= 0 ? (
+                ec ? (
+                  <Badge tone="warning">Já está na Lista de Espera de Cesta</Badge>
+                ) : (
+                  <Button
+                    variant="ink"
+                    size="sm"
+                    disabled={actionLoading}
+                    onClick={handleWaitlistCesta}
+                  >
+                    Estoque zerado — Incluir na Lista de Espera (Cesta)
+                  </Button>
+                )
+              ) : (
+                <div className="flex flex-col sm:flex-row gap-2 items-end">
+                  <div className="flex-1 w-full">
+                    <FieldLabel htmlFor="modal-cesta-num">
+                      Número da cesta (C10 ou 10)
+                    </FieldLabel>
+                    <input
+                      id="modal-cesta-num"
+                      type="text"
+                      value={cestaInput}
+                      onChange={(e) => setCestaInput(e.target.value)}
+                      placeholder="Ex.: C10 ou 10"
+                      className={swissInputClass}
+                    />
+                  </div>
+                  <Button
+                    variant="pine"
+                    size="md"
+                    disabled={actionLoading}
+                    onClick={handleVincularCesta}
+                    className="shrink-0 w-full sm:w-auto"
+                  >
+                    Vincular C
+                  </Button>
+                </div>
+              )}
+            </section>
+
+            {/* 2. Crianças & Brinquedos */}
+            <section className="space-y-3">
+              <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+                <Gift className="h-4 w-4 text-[var(--color-primary)]" />
+                Crianças e Senhas de Brinquedo
+              </h3>
+
+              {family.criancas.map((c) => {
+                const sb = family.senhas.find(
+                  (s) => s.crianca_id === c.id && s.status !== "cancelada"
+                );
+                const eb = family.lista_espera.find(
+                  (e) =>
+                    e.crianca_id === c.id &&
+                    e.tipo === "brinquedo" &&
+                    e.status === "aguardando"
+                );
+                const dispCat = getToySaldoForChild(c.faixa_etaria, c.genero);
+
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-sm text-[var(--text-primary)]">
+                          {c.nome}
+                        </p>
+                        {c.necessidade_especial && (
+                          <Badge tone="warning">
+                            Atípica: {c.necessidade_especial}
+                          </Badge>
+                        )}
+                      </div>
+                      {sb ? (
+                        <TicketStub
+                          tipo="brinquedo"
+                          numero={sb.numero_senha}
+                          status={
+                            sb.status as "senha_entregue" | "entregue" | "cancelada"
+                          }
+                          meta={`${sb.faixa_etaria_estoque ?? ""} • ${
+                            sb.genero_estoque ?? ""
+                          }`}
+                          compact
+                        />
+                      ) : eb ? (
+                        <Badge tone="warning">
+                          Lista de Espera • {eb.faixa_etaria_esperada} •{" "}
+                          {eb.genero_esperado}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          Saldo na categoria:{" "}
+                          <strong className="text-[var(--text-primary)]">{dispCat}</strong>
+                        </span>
+                      )}
+                    </div>
+
+                    <ChildQuickEditor
+                      child={c}
+                      disabled={actionLoading}
+                      onSave={(nome, idadeStr, gen, nec) =>
+                        handleUpdateChild(c.id, nome, idadeStr, gen, nec)
+                      }
+                    />
+
+                    {!sb && !eb && (
+                      <div className="pt-2.5 border-t border-[var(--border-default)]">
+                        {!c.faixa_etaria || !c.genero ? (
+                          <p className="text-xs text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] font-semibold">
+                            Salve idade (0–17) e gênero acima para liberar senha ou lista
+                            de espera.
+                          </p>
+                        ) : dispCat > 0 ? (
+                          <div className="flex flex-col sm:flex-row gap-2 items-end">
+                            <div className="flex-1 w-full">
+                              <FieldLabel htmlFor={`toy-num-${c.id}`}>
+                                Nº do brinquedo (B10 ou 10)
+                              </FieldLabel>
+                              <input
+                                id={`toy-num-${c.id}`}
+                                type="text"
+                                value={toyInputs[c.id] ?? ""}
+                                onChange={(e) =>
+                                  setToyInputs((prev) => ({
+                                    ...prev,
+                                    [c.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Ex.: B10 ou 10"
+                                className={swissInputClass}
+                              />
+                            </div>
+                            <Button
+                              variant="primary"
+                              size="md"
+                              disabled={actionLoading}
+                              onClick={() => handleVincularBrinquedo(c.id)}
+                              className="shrink-0 w-full sm:w-auto"
+                            >
+                              Vincular B
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="ink"
+                            size="sm"
+                            disabled={actionLoading}
+                            onClick={() => handleWaitlistBrinquedo(c)}
+                          >
+                            Estoque {c.faixa_etaria} ({c.genero}) esgotado — Incluir na
+                            Espera
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Adicionar Criança */}
+              <form
+                onSubmit={handleAddChild}
+                className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-secondary)] p-4 space-y-3"
+              >
+                <p className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Baby className="h-4 w-4 text-[var(--color-primary)]" />
+                  Adicionar nova criança à família
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <FieldLabel htmlFor="nova-cri-nome">Nome da criança</FieldLabel>
+                    <input
+                      id="nova-cri-nome"
+                      type="text"
+                      required
+                      value={novaCriNome}
+                      onChange={(e) => setNovaCriNome(e.target.value)}
+                      placeholder="Nome completo"
+                      className={swissInputClass}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="nova-cri-idade">Idade (0–17)</FieldLabel>
+                    <input
+                      id="nova-cri-idade"
+                      type="number"
+                      min={0}
+                      max={17}
+                      value={novaCriIdade}
+                      onChange={(e) => setNovaCriIdade(e.target.value)}
+                      placeholder="Ex.: 7"
+                      className={swissInputClass}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="nova-cri-gen">Gênero</FieldLabel>
+                    <select
+                      id="nova-cri-gen"
+                      value={novaCriGen}
+                      onChange={(e) =>
+                        setNovaCriGen(e.target.value as "feminino" | "masculino")
+                      }
+                      className={swissSelectClass}
+                    >
+                      {GENEROS_CRIANCA.map((g) => (
+                        <option key={g} value={g}>
+                          {g === "feminino" ? "Feminino" : "Masculino"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 items-end">
+                  <div className="flex-1 w-full">
+                    <FieldLabel htmlFor="nova-cri-nec">
+                      Necessidade especial (opcional)
+                    </FieldLabel>
+                    <input
+                      id="nova-cri-nec"
+                      type="text"
+                      value={novaCriNec}
+                      onChange={(e) => setNovaCriNec(e.target.value)}
+                      placeholder="Ex.: TEA, mobilidade reduzida..."
+                      className={swissInputClass}
+                    />
+                  </div>
+                  <Button type="submit" variant="pine" size="md" disabled={actionLoading}>
+                    <Plus className="h-4 w-4" />
+                    Adicionar
+                  </Button>
+                </div>
+              </form>
+            </section>
+          </div>
+        ) : (
+          <form onSubmit={handleSaveFamily} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div>
+                <FieldLabel htmlFor="edit-fam-resp">Responsável</FieldLabel>
+                <input
+                  id="edit-fam-resp"
+                  type="text"
+                  required
+                  value={activeForm.nome_responsavel}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, nome_responsavel: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-conjuge">Cônjuge autorizado</FieldLabel>
+                <input
+                  id="edit-fam-conjuge"
+                  type="text"
+                  value={activeForm.nome_conjuge}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, nome_conjuge: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-tel">WhatsApp principal</FieldLabel>
+                <input
+                  id="edit-fam-tel"
+                  type="text"
+                  value={activeForm.contato}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, contato: e.target.value })
+                  }
+                  placeholder="(98) 9xxxx-xxxx"
+                  className={swissInputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-tel2">Telefone secundário</FieldLabel>
+                <input
+                  id="edit-fam-tel2"
+                  type="text"
+                  value={activeForm.contato_secundario}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, contato_secundario: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-ref">Recado / Referência de contato</FieldLabel>
+                <input
+                  id="edit-fam-ref"
+                  type="text"
+                  value={activeForm.referencia_contato}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, referencia_contato: e.target.value })
+                  }
+                  placeholder="Ex.: Vizinha Dona Maria"
+                  className={swissInputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-status">Status de Contato / Envio</FieldLabel>
+                <select
+                  id="edit-fam-status"
+                  value={activeForm.status_contato}
+                  onChange={(e) =>
+                    setFormState({
+                      ...activeForm,
+                      status_contato: e.target.value as StatusContato,
+                    })
+                  }
+                  className={swissSelectClass}
+                >
+                  {STATUS_CONTATO_OPTIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {STATUS_CONTATO_META[st].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-regiao">Região</FieldLabel>
+                <select
+                  id="edit-fam-regiao"
+                  value={activeForm.regiao}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, regiao: e.target.value })
+                  }
+                  className={swissSelectClass}
+                >
+                  <option value="">Sem região definida</option>
+                  {REGIOES_CANONICAS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="edit-fam-email">E-mail (opcional)</FieldLabel>
+                <input
+                  id="edit-fam-email"
+                  type="email"
+                  value={activeForm.email}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, email: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="edit-fam-end">Endereço</FieldLabel>
+                <input
+                  id="edit-fam-end"
+                  type="text"
+                  value={activeForm.endereco}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, endereco: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="edit-fam-obs">Observação</FieldLabel>
+                <input
+                  id="edit-fam-obs"
+                  type="text"
+                  value={activeForm.observacao}
+                  onChange={(e) =>
+                    setFormState({ ...activeForm, observacao: e.target.value })
+                  }
+                  className={swissInputClass}
+                />
+              </div>
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label
+                  htmlFor="edit-fam-fav"
+                  className="inline-flex min-h-[40px] items-center gap-2 text-xs font-bold text-[var(--text-primary)] cursor-pointer select-none"
+                >
+                  <input
+                    id="edit-fam-fav"
+                    type="checkbox"
+                    checked={activeForm.favorito}
+                    onChange={(e) =>
+                      setFormState({ ...activeForm, favorito: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-amber-500"
+                  />
+                  Marcar família nos Favoritos
+                </label>
+
+                {activeForm.status_contato === "mensagem_enviada" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormState({
+                        ...activeForm,
+                        status_contato: "aguardando_contato",
+                      })
+                    }
+                    className="text-xs font-bold text-[var(--color-primary)] hover:underline cursor-pointer"
+                  >
+                    Reverter envio para &ldquo;Aguardando contato&rdquo;
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="submit" variant="primary" disabled={actionLoading}>
+                {actionLoading ? "Salvando..." : "Salvar Alterações da Ficha"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function ChildQuickEditor({
+  child,
+  disabled,
+  onSave,
+}: {
+  child: Tables<"criancas">;
+  disabled: boolean;
+  onSave: (nome: string, idade: string, genero: string, nec: string) => void;
+}) {
+  const [nome, setNome] = useState(child.nome);
+  const [idade, setIdade] = useState(child.idade !== null ? String(child.idade) : "");
+  const [genero, setGenero] = useState(child.genero ?? "");
+  const [nec, setNec] = useState(child.necessidade_especial ?? "");
+  const previewFaixa =
+    idade.trim() !== ""
+      ? calcularFaixaEtaria(Number(idade)) ?? "fora"
+      : child.faixa_etaria ?? "sem faixa";
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
+      <div className="sm:col-span-4">
+        <FieldLabel htmlFor={`child-name-${child.id}`}>Nome da criança</FieldLabel>
+        <input
+          id={`child-name-${child.id}`}
+          type="text"
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          className={swissInputClass}
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <FieldLabel htmlFor={`child-age-${child.id}`}>
+          Idade ({FAIXAS_ETARIAS.includes(previewFaixa as never) ? previewFaixa : previewFaixa})
+        </FieldLabel>
+        <input
+          id={`child-age-${child.id}`}
+          type="number"
+          min={0}
+          max={17}
+          value={idade}
+          onChange={(e) => setIdade(e.target.value)}
+          placeholder="0–17"
+          className={swissInputClass}
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <FieldLabel htmlFor={`child-gen-${child.id}`}>Gênero</FieldLabel>
+        <select
+          id={`child-gen-${child.id}`}
+          value={genero}
+          onChange={(e) => setGenero(e.target.value)}
+          className={swissSelectClass}
+        >
+          <option value="">Selecionar...</option>
+          <option value="feminino">Feminino</option>
+          <option value="masculino">Masculino</option>
+        </select>
+      </div>
+      <div className="sm:col-span-3">
+        <FieldLabel htmlFor={`child-nec-${child.id}`}>Necessidade esp.</FieldLabel>
+        <input
+          id={`child-nec-${child.id}`}
+          type="text"
+          value={nec}
+          onChange={(e) => setNec(e.target.value)}
+          placeholder="Opcional..."
+          className={swissInputClass}
+        />
+      </div>
+      <div className="sm:col-span-1">
+        <Button
+          variant="secondary"
+          size="md"
+          disabled={disabled}
+          onClick={() => onSave(nome, idade, genero, nec)}
+          className="w-full px-2"
+          title="Salvar dados da criança"
+        >
+          Salvar
+        </Button>
+      </div>
+    </div>
+  );
+}
