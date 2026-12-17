@@ -131,8 +131,8 @@ export function PortalImmersiveClient({
       src: photos.momento1,
       fileHint: "public/portal/momento-1.jpg",
       tag: "Acolhimento",
-      title: "Presença viva no território",
-      caption: "Entrega presencial que fortalece vínculos e garante alimento na mesa.",
+      title: "Presença no território",
+      caption: "Fortalecimento de vínculo comunitário.",
       aspectClass: "aspect-[3/4]",
       colSpanClass: "lg:col-span-4",
       objectPositionClass: "object-top",
@@ -143,7 +143,7 @@ export function PortalImmersiveClient({
       src: photos.momento2,
       fileHint: "public/portal/momento-2.jpg",
       tag: "Cestas Básicas",
-      title: "Cestas montadas pela rede",
+      title: "Cestas montadas",
       caption: "Arrecadação transformada em cestas completas prontas para distribuição.",
       aspectClass: "aspect-[3/4]",
       colSpanClass: "lg:col-span-4",
@@ -155,8 +155,8 @@ export function PortalImmersiveClient({
       src: photos.momento4,
       fileHint: "public/portal/momento-4.jpg",
       tag: "Dia D",
-      title: "Organização com dignidade",
-      caption: "Senhas nominais e conferência ágil que respeitam o tempo de cada família.",
+      title: "Organização",
+      caption: "Organização e logística que respeitam o tempo de cada família.",
       aspectClass: "aspect-[3/4]",
       colSpanClass: "lg:col-span-4",
       objectPositionClass: "object-center",
@@ -166,10 +166,10 @@ export function PortalImmersiveClient({
       id: "momento-3",
       src: photos.momento3,
       fileHint: "public/portal/momento-3.jpg",
-      tag: "Equipe em Campo",
+      tag: "Voluntários",
       title: "Voluntários que fazem o Natal acontecer",
       caption:
-        "Força coletiva e cuidado em cada entrega realizada junto às famílias do Novo Angelim, Vila Sapo e entorno.",
+        "Força coletiva e cuidado em cada entrega realizada junto às famílias do Novo Angelim.",
       aspectClass: "aspect-[16/9] lg:aspect-[21/9]",
       colSpanClass: "sm:col-span-2 lg:col-span-12",
       objectPositionClass: "object-[50%_22%]",
@@ -193,11 +193,10 @@ export function PortalImmersiveClient({
 
       {/* Navegação Flutuante sobre o Palco Natalino */}
       <header
-        className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 ${
-          scrolled
-            ? "bg-[#8E1212]/95 backdrop-blur-md border-b border-white/15 shadow-lg"
-            : "bg-transparent"
-        }`}
+        className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 ${scrolled
+          ? "bg-[#8E1212]/95 backdrop-blur-md border-b border-white/15 shadow-lg"
+          : "bg-transparent"
+          }`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 min-h-[68px] py-2.5 flex items-center justify-between gap-3">
           <Link
@@ -621,19 +620,18 @@ export function PortalImmersiveClient({
               {storySlots.map((slot) => (
                 <article
                   key={slot.id}
-                  className={`group rounded-2xl border border-[#E8E1D6] bg-white overflow-hidden shadow-xs hover:shadow-md transition-shadow lg:will-change-transform ${
-                    slot.colSpanClass
-                  } ${slot.parallaxOffset ? "lg:mt-8" : ""}`}
+                  className={`group rounded-2xl border border-[#E8E1D6] bg-white overflow-hidden shadow-xs hover:shadow-md transition-shadow lg:will-change-transform ${slot.colSpanClass
+                    } ${slot.parallaxOffset ? "lg:mt-8" : ""}`}
                   style={
                     slot.parallaxOffset
                       ? {
-                          transform:
-                            "translate3d(0, calc(var(--gallery-shift, 0) * -14px), 0)",
-                        }
+                        transform:
+                          "translate3d(0, calc(var(--gallery-shift, 0) * -14px), 0)",
+                      }
                       : {
-                          transform:
-                            "translate3d(0, calc(var(--gallery-shift, 0) * 10px), 0)",
-                        }
+                        transform:
+                          "translate3d(0, calc(var(--gallery-shift, 0) * 10px), 0)",
+                      }
                   }
                 >
                   <div className={`relative w-full overflow-hidden bg-[#F5F1EA] ${slot.aspectClass}`}>
@@ -802,8 +800,8 @@ export function PortalImmersiveClient({
                     ed.ano === 2025
                       ? photos.edicao2025
                       : ed.ano === 2024
-                      ? photos.edicao2024
-                      : null;
+                        ? photos.edicao2024
+                        : null;
 
                   return (
                     <article
