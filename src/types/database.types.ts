@@ -673,6 +673,7 @@ export type Database = {
           p_beneficiario_id: string
           p_edicao_id: string
           p_numero_senha: string
+          p_permitir_cesta_extra?: boolean
         }
         Returns: {
           beneficiario_id: string

@@ -216,8 +216,8 @@ export function traduzirErroRpc(errorMsg: string | undefined): string {
   if (errorMsg.includes("senhas_ativas_num_idx")) {
     return "Este número de senha já está vinculado nesta edição.";
   }
-  if (errorMsg.includes("senhas_unica_cesta_familia_idx")) {
-    return "Esta família já possui uma senha de cesta ativa nesta edição.";
+  if (errorMsg.includes("senhas_unica_cesta_familia_idx") || errorMsg.includes("FAMILIA_JA_POSSUI_CESTA")) {
+    return "Esta família já possui uma senha de cesta vinculada. Para liberar outra, utilize a opção '+ Adicionar cesta extra'.";
   }
   if (errorMsg.includes("senhas_unico_brinquedo_crianca_idx")) {
     return "Esta criança já possui uma senha de brinquedo ativa nesta edição.";

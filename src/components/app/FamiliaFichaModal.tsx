@@ -100,6 +100,7 @@ export function FamiliaFichaModal({
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmDeleteChildId, setConfirmDeleteChildId] = useState<string | null>(null);
   const [confirmDeleteFamily, setConfirmDeleteFamily] = useState(false);
+  const [showExtraCesta, setShowExtraCesta] = useState(false);
   const [modalFeedback, setModalFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -341,7 +342,7 @@ export function FamiliaFichaModal({
     router.refresh();
   }
 
-  async function handleVincularCesta() {
+  async function handleVincularCesta(permitirExtra = false) {
     if (!family || !cestaInput.trim()) return;
     setActionLoading(true);
     setModalFeedback(null);
@@ -349,6 +350,7 @@ export function FamiliaFichaModal({
       p_edicao_id: edicaoId,
       p_beneficiario_id: family.id,
       p_numero_senha: cestaInput,
+      p_permitir_cesta_extra: permitirExtra,
     });
     setActionLoading(false);
 
@@ -357,7 +359,13 @@ export function FamiliaFichaModal({
       return;
     }
     setCestaInput("");
-    setModalFeedback({ type: "ok", msg: "Senha de cesta vinculada com sucesso!" });
+    setShowExtraCesta(false);
+    setModalFeedback({
+      type: "ok",
+      msg: permitirExtra
+        ? "Senha de cesta extra vinculada à família!"
+        : "Senha de cesta vinculada com sucesso!",
+    });
     router.refresh();
   }
 
@@ -449,7 +457,7 @@ export function FamiliaFichaModal({
     router.refresh();
   }
 
-  const sc = family.senhas.find(
+  const senhasCesta = family.senhas.filter(
     (s) => s.tipo === "cesta" && s.status !== "cancelada"
   );
   const ec = family.lista_espera.find(
@@ -464,6 +472,7 @@ export function FamiliaFichaModal({
           setModalFeedback(null);
           setConfirmDeleteChildId(null);
           setConfirmDeleteFamily(false);
+          setShowExtraCesta(false);
           onClose();
         }
       }}
@@ -551,21 +560,96 @@ export function FamiliaFichaModal({
 
         {tab === "senhas" ? (
           <div className="space-y-5">
-            {/* 1. Senha de Cesta */}
+            {/* 1. Senha(s) de Cesta */}
             <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-4 space-y-3">
-              <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
-                <Package className="h-4 w-4 text-[var(--color-success)]" />
-                Senha de Cesta Básica (Saldo livre: {saldo?.cestas.disponivel ?? 0})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+                  <Package className="h-4 w-4 text-[var(--color-success)]" />
+                  Senha(s) de Cesta Básica (Saldo livre: {saldo?.cestas.disponivel ?? 0})
+                </h3>
 
-              {sc ? (
-                <TicketStub
-                  tipo="cesta"
-                  numero={sc.numero_senha}
-                  status={sc.status as "senha_entregue" | "entregue" | "cancelada"}
-                  subtitle="Cesta Básica da Família"
-                  compact
-                />
+                {senhasCesta.length > 0 &&
+                  (saldo?.cestas.disponivel ?? 0) > 0 &&
+                  !showExtraCesta && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setCestaInput("");
+                        setShowExtraCesta(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Adicionar cesta extra
+                    </Button>
+                  )}
+              </div>
+
+              {senhasCesta.length > 0 ? (
+                <div className="space-y-2.5">
+                  {senhasCesta.map((sc, idx) => (
+                    <TicketStub
+                      key={sc.id}
+                      tipo="cesta"
+                      numero={sc.numero_senha}
+                      status={sc.status as "senha_entregue" | "entregue" | "cancelada"}
+                      subtitle={
+                        senhasCesta.length > 1
+                          ? `Cesta Básica #${idx + 1}`
+                          : "Cesta Básica da Família"
+                      }
+                      compact
+                    />
+                  ))}
+
+                  {showExtraCesta && (
+                    <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                      <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                        Caso específico: vincular cesta adicional para esta família.
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2 items-end">
+                        <div className="flex-1 w-full">
+                          <FieldLabel htmlFor="modal-cesta-extra-num">
+                            Nº da cesta extra (C12 ou 12)
+                          </FieldLabel>
+                          <input
+                            id="modal-cesta-extra-num"
+                            type="text"
+                            value={cestaInput}
+                            onChange={(e) => setCestaInput(e.target.value)}
+                            placeholder="Ex.: C12 ou 12"
+                            className={swissInputClass}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="md"
+                            disabled={actionLoading}
+                            onClick={() => {
+                              setShowExtraCesta(false);
+                              setCestaInput("");
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="pine"
+                            size="md"
+                            disabled={actionLoading}
+                            onClick={() => handleVincularCesta(true)}
+                            className="flex-1 sm:flex-initial"
+                          >
+                            Vincular Extra
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (saldo?.cestas.disponivel ?? 0) <= 0 ? (
                 ec ? (
                   <Badge tone="warning">Já está na Lista de Espera de Cesta</Badge>
@@ -598,7 +682,7 @@ export function FamiliaFichaModal({
                     variant="pine"
                     size="md"
                     disabled={actionLoading}
-                    onClick={handleVincularCesta}
+                    onClick={() => handleVincularCesta(false)}
                     className="shrink-0 w-full sm:w-auto"
                   >
                     Vincular C

@@ -318,15 +318,15 @@ export function BeneficiariosClient({
     const patch =
       novoStatus === "aguardando_contato"
         ? {
-            status_contato: novoStatus,
-            ultimo_contato_em: null,
-            ultimo_contato_por: null,
-          }
+          status_contato: novoStatus,
+          ultimo_contato_em: null,
+          ultimo_contato_por: null,
+        }
         : {
-            status_contato: novoStatus,
-            ultimo_contato_em: new Date().toISOString(),
-            ultimo_contato_por: userId,
-          };
+          status_contato: novoStatus,
+          ultimo_contato_em: new Date().toISOString(),
+          ultimo_contato_por: userId,
+        };
 
     const { error } = await supabase
       .from("beneficiarios")
@@ -469,11 +469,10 @@ export function BeneficiariosClient({
         <button
           type="button"
           onClick={clearFilters}
-          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
-            !hasActiveFilters
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${!hasActiveFilters
               ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
+            }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
             Total de Famílias
@@ -491,11 +490,10 @@ export function BeneficiariosClient({
             setFiltroContato("todos");
             setPage(1);
           }}
-          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
-            filtroBeneficio === "favoritas"
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${filtroBeneficio === "favoritas"
               ? "border-amber-500 bg-[var(--color-warning-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
+            }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
             <Star className="h-3 w-3 text-amber-500 fill-amber-500 shrink-0" />
@@ -514,11 +512,10 @@ export function BeneficiariosClient({
             setFiltroBeneficio("todos");
             setPage(1);
           }}
-          className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
-            filtroContato === "contato_presencial"
+          className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${filtroContato === "contato_presencial"
               ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
+            }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
             <UserCheck className="h-3 w-3 text-[var(--color-primary)] shrink-0" />
@@ -531,15 +528,14 @@ export function BeneficiariosClient({
 
         {/* 4. Mensagens Enviadas (Respondidas / Sem resposta) */}
         <div
-          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${
-            filtroContato === "enviadas_todas" ||
-            filtroContato === "confirmado" ||
-            filtroContato === "sem_retorno" ||
-            filtroContato === "mensagem_enviada" ||
-            filtroContato === "sem_resposta"
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${filtroContato === "enviadas_todas" ||
+              filtroContato === "confirmado" ||
+              filtroContato === "sem_retorno" ||
+              filtroContato === "mensagem_enviada" ||
+              filtroContato === "sem_resposta"
               ? "border-[var(--color-success)]/60 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-success)]/30"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
-          }`}
+            }`}
         >
           <button
             type="button"
@@ -567,11 +563,10 @@ export function BeneficiariosClient({
                 setFiltroBeneficio("todos");
                 setPage(1);
               }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
-                filtroContato === "confirmado"
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroContato === "confirmado"
                   ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
-              }`}
+                }`}
             >
               <span className="truncate">Respondidas</span>
               <span className="tabular-nums font-extrabold">{indicators.respondidas}</span>
@@ -584,11 +579,10 @@ export function BeneficiariosClient({
                 setFiltroBeneficio("todos");
                 setPage(1);
               }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
-                filtroContato === "sem_retorno"
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroContato === "sem_retorno"
                   ? "border-amber-600 bg-amber-600 text-white"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] hover:border-amber-500/50"
-              }`}
+                }`}
             >
               <span className="truncate">Sem resp.</span>
               <span className="tabular-nums font-extrabold">{indicators.semResposta}</span>
@@ -598,13 +592,12 @@ export function BeneficiariosClient({
 
         {/* 5. Senhas Entregues (Cestas / Brinquedos) */}
         <div
-          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${
-            filtroBeneficio === "qualquer_senha" ||
-            filtroBeneficio === "com_senha" ||
-            filtroBeneficio === "com_brinquedo"
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${filtroBeneficio === "qualquer_senha" ||
+              filtroBeneficio === "com_senha" ||
+              filtroBeneficio === "com_brinquedo"
               ? "border-[var(--color-primary)]/70 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-primary)]/30"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
-          }`}
+            }`}
         >
           <button
             type="button"
@@ -631,11 +624,10 @@ export function BeneficiariosClient({
                 setFiltroContato("todos");
                 setPage(1);
               }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
-                filtroBeneficio === "com_senha"
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroBeneficio === "com_senha"
                   ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
-              }`}
+                }`}
             >
               <span className="truncate">Cestas</span>
               <span className="tabular-nums font-extrabold">{indicators.senhasCesta}</span>
@@ -648,11 +640,10 @@ export function BeneficiariosClient({
                 setFiltroContato("todos");
                 setPage(1);
               }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
-                filtroBeneficio === "com_brinquedo"
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroBeneficio === "com_brinquedo"
                   ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]/50"
-              }`}
+                }`}
             >
               <span className="truncate">Brinq.</span>
               <span className="tabular-nums font-extrabold">{indicators.senhasBrinq}</span>
@@ -764,9 +755,9 @@ export function BeneficiariosClient({
             {filtrados.length === 0
               ? "Nenhuma família encontrada"
               : `Exibindo ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(
-                  safePage * PAGE_SIZE,
-                  filtrados.length
-                )} de ${filtrados.length} famílias`}
+                safePage * PAGE_SIZE,
+                filtrados.length
+              )} de ${filtrados.length} famílias`}
           </span>
 
           {hasActiveFilters && (
@@ -803,7 +794,7 @@ export function BeneficiariosClient({
         ) : (
           <div className="divide-y divide-[var(--border-default)]">
             {pageItems.map((b) => {
-              const senhaCesta = b.senhas.find(
+              const senhasCesta = b.senhas.filter(
                 (s) => s.tipo === "cesta" && s.status !== "cancelada"
               );
               const senhasBrinq = b.senhas.filter(
@@ -831,9 +822,8 @@ export function BeneficiariosClient({
               return (
                 <div
                   key={b.id}
-                  className={`grid grid-cols-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.7fr)_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.8fr)] gap-3 px-4 sm:px-5 py-3.5 items-center hover:bg-[var(--bg-secondary)]/45 transition ${
-                    b.favorito ? "bg-amber-500/[0.04]" : ""
-                  }`}
+                  className={`grid grid-cols-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.7fr)_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.8fr)] gap-3 px-4 sm:px-5 py-3.5 items-center hover:bg-[var(--bg-secondary)]/45 transition ${b.favorito ? "bg-amber-500/[0.04]" : ""
+                    }`}
                 >
                   {/* Coluna 1: Favorito + Responsável + Crianças abaixo */}
                   <div className="min-w-0 flex items-start gap-2">
@@ -851,11 +841,10 @@ export function BeneficiariosClient({
                       className="-ml-2 -mt-1.5 lg:m-0 inline-flex h-11 w-11 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-xl hover:bg-[var(--bg-secondary)] transition cursor-pointer"
                     >
                       <Star
-                        className={`h-4 w-4 transition ${
-                          b.favorito
+                        className={`h-4 w-4 transition ${b.favorito
                             ? "text-amber-500 fill-amber-500"
                             : "text-[var(--text-muted)] hover:text-amber-500"
-                        }`}
+                          }`}
                       />
                     </button>
 
@@ -926,15 +915,14 @@ export function BeneficiariosClient({
                       onChange={(e) =>
                         handleUpdateStatus(b.id, e.target.value as StatusContato)
                       }
-                      className={`min-h-[44px] lg:min-h-[36px] w-full rounded-xl border px-3 lg:px-2.5 py-1.5 lg:py-1 text-sm lg:text-xs font-semibold focus:border-[var(--color-primary)] focus:outline-none cursor-pointer ${
-                        b.status_contato === "confirmado"
+                      className={`min-h-[44px] lg:min-h-[36px] w-full rounded-xl border px-3 lg:px-2.5 py-1.5 lg:py-1 text-sm lg:text-xs font-semibold focus:border-[var(--color-primary)] focus:outline-none cursor-pointer ${b.status_contato === "confirmado"
                           ? "border-[var(--color-success)]/50 bg-[var(--color-success-soft)] text-[var(--color-success)]"
                           : b.status_contato === "sem_resposta"
-                          ? "border-amber-500/40 bg-[var(--color-warning-soft)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)]"
-                          : b.status_contato === "numero_invalido"
-                          ? "border-[var(--color-danger)]/40 bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
-                          : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)]"
-                      }`}
+                            ? "border-amber-500/40 bg-[var(--color-warning-soft)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)]"
+                            : b.status_contato === "numero_invalido"
+                              ? "border-[var(--color-danger)]/40 bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
+                              : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)]"
+                        }`}
                       title={
                         b.status_contato === "mensagem_enviada"
                           ? "Altere para 'Aguardando contato' caso queira reverter o envio"
@@ -951,9 +939,11 @@ export function BeneficiariosClient({
 
                   {/* Coluna 5: Senhas / Espera */}
                   <div className="flex flex-wrap items-center gap-1">
-                    {senhaCesta && (
-                      <Badge tone="pine">{senhaCesta.numero_senha}</Badge>
-                    )}
+                    {senhasCesta.map((sc) => (
+                      <Badge key={sc.id} tone="pine">
+                        {sc.numero_senha}
+                      </Badge>
+                    ))}
                     {senhasBrinq.slice(0, 2).map((sb) => (
                       <Badge key={sb.id} tone="crimson">
                         {sb.numero_senha}
@@ -965,7 +955,7 @@ export function BeneficiariosClient({
                     {esperasAtivas.length > 0 && (
                       <Badge tone="warning">Espera ({esperasAtivas.length})</Badge>
                     )}
-                    {!senhaCesta &&
+                    {senhasCesta.length === 0 &&
                       senhasBrinq.length === 0 &&
                       esperasAtivas.length === 0 && (
                         <span className="text-xs text-[var(--text-muted)]">Sem senha</span>
@@ -989,11 +979,10 @@ export function BeneficiariosClient({
                         </button>
                         <div
                           role="tooltip"
-                          className={`absolute left-0 lg:left-auto lg:right-0 bottom-full mb-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)] shadow-2xl card-contrast z-50 leading-relaxed whitespace-pre-line ${
-                            openObsId === b.id
+                          className={`absolute left-0 lg:left-auto lg:right-0 bottom-full mb-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)] shadow-2xl card-contrast z-50 leading-relaxed whitespace-pre-line ${openObsId === b.id
                               ? "block"
                               : "hidden group-hover/obs:block group-focus-within/obs:block"
-                          }`}
+                            }`}
                         >
                           <p className="font-bold text-[10px] uppercase tracking-wider text-[var(--color-primary)] mb-1">
                             Observação
@@ -1042,18 +1031,18 @@ export function BeneficiariosClient({
 
                     {(b.status_contato === "mensagem_enviada" ||
                       b.status_contato === "contato_presencial") && (
-                      <Button
-                        variant="pine"
-                        size="sm"
-                        disabled={loadingId === b.id}
-                        onClick={() => handleUpdateStatus(b.id, "confirmado")}
-                        title="Confirmar que a família respondeu e vai buscar no horário"
-                        aria-label={`Confirmar presença de ${b.nome_responsavel}`}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Confirmar
-                      </Button>
-                    )}
+                        <Button
+                          variant="pine"
+                          size="sm"
+                          disabled={loadingId === b.id}
+                          onClick={() => handleUpdateStatus(b.id, "confirmado")}
+                          title="Confirmar que a família respondeu e vai buscar no horário"
+                          aria-label={`Confirmar presença de ${b.nome_responsavel}`}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Confirmar
+                        </Button>
+                      )}
 
                     <Button
                       variant="secondary"
