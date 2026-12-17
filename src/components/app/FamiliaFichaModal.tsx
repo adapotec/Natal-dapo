@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Baby, CheckCircle2, Gift, Package, Plus, UserCheck } from "lucide-react";
+import { Baby, CheckCircle2, Gift, Package, Plus, Trash2, UserCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   FAIXAS_ETARIAS,
@@ -76,16 +76,20 @@ export function FamiliaFichaModal({
   family,
   edicaoId,
   userId,
+  isAdmin = false,
   saldo,
   open,
   onClose,
+  onFamilyDeleted,
 }: {
   family: BeneficiarioCompleto | null;
   edicaoId: string;
   userId: string;
+  isAdmin?: boolean;
   saldo: SaldoEstoqueResponse | null;
   open: boolean;
   onClose: () => void;
+  onFamilyDeleted?: (nome: string) => void;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -94,6 +98,8 @@ export function FamiliaFichaModal({
   const [cestaInput, setCestaInput] = useState("");
   const [toyInputs, setToyInputs] = useState<Record<string, string>>({});
   const [actionLoading, setActionLoading] = useState(false);
+  const [confirmDeleteChildId, setConfirmDeleteChildId] = useState<string | null>(null);
+  const [confirmDeleteFamily, setConfirmDeleteFamily] = useState(false);
   const [modalFeedback, setModalFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -266,6 +272,46 @@ export function FamiliaFichaModal({
     router.refresh();
   }
 
+  async function handleDeleteChild(childId: string, childName: string) {
+    setActionLoading(true);
+    setModalFeedback(null);
+    const { error } = await supabase.rpc("excluir_crianca", {
+      p_crianca_id: childId,
+    });
+    setActionLoading(false);
+    setConfirmDeleteChildId(null);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({
+      type: "ok",
+      msg: `Cadastro de "${childName}" removido da família.`,
+    });
+    router.refresh();
+  }
+
+  async function handleDeleteFamily() {
+    if (!family) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+    const { error } = await supabase.rpc("excluir_beneficiario", {
+      p_beneficiario_id: family.id,
+    });
+    setActionLoading(false);
+    setConfirmDeleteFamily(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    const removedName = family.nome_responsavel;
+    onClose();
+    onFamilyDeleted?.(removedName);
+    router.refresh();
+  }
+
   async function handleAddChild(e: React.FormEvent) {
     e.preventDefault();
     if (!family || !novaCriNome.trim()) return;
@@ -416,6 +462,8 @@ export function FamiliaFichaModal({
       onOpenChange={(next) => {
         if (!next) {
           setModalFeedback(null);
+          setConfirmDeleteChildId(null);
+          setConfirmDeleteFamily(false);
           onClose();
         }
       }}
@@ -624,6 +672,53 @@ export function FamiliaFichaModal({
                         handleUpdateChild(c.id, nome, idadeStr, gen, nec)
                       }
                     />
+
+                    {isAdmin && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-default)] text-xs">
+                        {sb ? (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            Para apagar esta criança, cancele antes a senha {sb.numero_senha}.
+                          </span>
+                        ) : confirmDeleteChildId === c.id ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 w-full rounded-xl bg-[var(--color-danger-soft)] px-3 py-2">
+                            <span className="font-semibold text-[var(--color-danger)]">
+                              Confirmar exclusão de {c.nome}?
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={actionLoading}
+                                onClick={() => setConfirmDeleteChildId(null)}
+                              >
+                                Cancelar
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                disabled={actionLoading}
+                                onClick={() => handleDeleteChild(c.id, c.nome)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Apagar criança
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => setConfirmDeleteChildId(c.id)}
+                            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[var(--color-danger)] hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Apagar cadastro desta criança
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {!sb && !eb && (
                       <div className="pt-2.5 border-t border-[var(--border-default)]">
@@ -928,8 +1023,54 @@ export function FamiliaFichaModal({
                 )}
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="submit" variant="primary" disabled={actionLoading}>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              {isAdmin && (
+                <div className="w-full sm:w-auto">
+                  {family.senhas.some((s) => s.status !== "cancelada") ? (
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      Exclusão indisponível enquanto houver senha ativa ou entregue.
+                    </span>
+                  ) : confirmDeleteFamily ? (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--color-danger-soft)] px-3 py-2 text-xs">
+                      <span className="font-semibold text-[var(--color-danger)]">
+                        Excluir família e crianças?
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={actionLoading}
+                        onClick={() => setConfirmDeleteFamily(false)}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        disabled={actionLoading}
+                        onClick={handleDeleteFamily}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Confirmar exclusão
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      disabled={actionLoading}
+                      onClick={() => setConfirmDeleteFamily(true)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Apagar família
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <Button type="submit" variant="primary" disabled={actionLoading} className="ml-auto">
                 {actionLoading ? "Salvando..." : "Salvar Alterações da Ficha"}
               </Button>
             </div>

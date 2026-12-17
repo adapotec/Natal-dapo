@@ -15,6 +15,7 @@ import {
   Search,
   Star,
   StickyNote,
+  Trash2,
   UserCheck,
   UserPlus,
 } from "lucide-react";
@@ -82,6 +83,8 @@ export function BeneficiariosClient({
   const [showNewFamily, setShowNewFamily] = useState(false);
 
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [deletingFamily, setDeletingFamily] = useState<BeneficiarioCompleto | null>(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -138,38 +141,69 @@ export function BeneficiariosClient({
 
   const indicators = useMemo(() => {
     let favoritos = 0;
-    let aguardando = 0;
-    let enviadas = 0;
-    let confirmadas = 0;
-    let comSenha = 0;
-    let atencao = 0;
+    let presencial = 0;
+    let enviadasTotal = 0;
+    let respondidas = 0;
+    let semResposta = 0;
+    let senhasCesta = 0;
+    let senhasBrinq = 0;
 
     for (const b of beneficiarios) {
       if (b.favorito) favoritos++;
-      if (b.status_contato === "aguardando_contato") aguardando++;
-      if (b.status_contato === "mensagem_enviada") enviadas++;
-      if (b.status_contato === "confirmado") confirmadas++;
-      const hasC = b.senhas.some((s) => s.tipo === "cesta" && s.status !== "cancelada");
-      if (hasC) comSenha++;
-      const hasEsp = b.lista_espera.some((e) => e.status === "aguardando");
-      if (b.pendencias_validacao || hasEsp) atencao++;
+      if (b.status_contato === "contato_presencial") presencial++;
+      if (
+        b.status_contato === "mensagem_enviada" ||
+        b.status_contato === "confirmado" ||
+        b.status_contato === "sem_resposta"
+      ) {
+        enviadasTotal++;
+      }
+      if (b.status_contato === "confirmado") respondidas++;
+      if (
+        b.status_contato === "mensagem_enviada" ||
+        b.status_contato === "sem_resposta"
+      ) {
+        semResposta++;
+      }
+      for (const s of b.senhas) {
+        if (s.status === "cancelada") continue;
+        if (s.tipo === "cesta") senhasCesta++;
+        else if (s.tipo === "brinquedo") senhasBrinq++;
+      }
     }
 
     return {
       total: beneficiarios.length,
       favoritos,
-      aguardando,
-      enviadas,
-      confirmadas,
-      comSenha,
-      atencao,
+      presencial,
+      enviadasTotal,
+      respondidas,
+      semResposta,
+      senhasCesta,
+      senhasBrinq,
+      senhasTotal: senhasCesta + senhasBrinq,
     };
   }, [beneficiarios]);
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return beneficiarios.filter((b) => {
-      if (filtroContato === "contatadas") {
+      if (filtroContato === "enviadas_todas") {
+        if (
+          b.status_contato !== "mensagem_enviada" &&
+          b.status_contato !== "confirmado" &&
+          b.status_contato !== "sem_resposta"
+        ) {
+          return false;
+        }
+      } else if (filtroContato === "sem_retorno") {
+        if (
+          b.status_contato !== "mensagem_enviada" &&
+          b.status_contato !== "sem_resposta"
+        ) {
+          return false;
+        }
+      } else if (filtroContato === "contatadas") {
         if (
           b.status_contato !== "mensagem_enviada" &&
           b.status_contato !== "confirmado" &&
@@ -184,11 +218,17 @@ export function BeneficiariosClient({
       const activeCesta = b.senhas.some(
         (s) => s.tipo === "cesta" && s.status !== "cancelada"
       );
+      const activeBrinquedo = b.senhas.some(
+        (s) => s.tipo === "brinquedo" && s.status !== "cancelada"
+      );
+      const activeAnyTicket = activeCesta || activeBrinquedo;
       const hasEspera = b.lista_espera.some((e) => e.status === "aguardando");
 
       if (filtroBeneficio === "favoritas" && !b.favorito) return false;
       if (filtroBeneficio === "pendencias" && !b.pendencias_validacao) return false;
+      if (filtroBeneficio === "qualquer_senha" && !activeAnyTicket) return false;
       if (filtroBeneficio === "com_senha" && !activeCesta) return false;
+      if (filtroBeneficio === "com_brinquedo" && !activeBrinquedo) return false;
       if (filtroBeneficio === "sem_senha" && activeCesta) return false;
       if (filtroBeneficio === "espera" && !hasEspera) return false;
       if (filtroBeneficio === "com_criancas" && b.criancas.length === 0) return false;
@@ -308,6 +348,31 @@ export function BeneficiariosClient({
     router.refresh();
   }
 
+  async function handleConfirmDeleteFamily() {
+    if (!deletingFamily) return;
+    setDeletingLoading(true);
+    setFeedback(null);
+    const { error } = await supabase.rpc("excluir_beneficiario", {
+      p_beneficiario_id: deletingFamily.id,
+    });
+    setDeletingLoading(false);
+
+    if (error) {
+      setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      setDeletingFamily(null);
+      return;
+    }
+
+    const removedName = deletingFamily.nome_responsavel;
+    if (selectedId === deletingFamily.id) setSelectedId(null);
+    setDeletingFamily(null);
+    setFeedback({
+      type: "ok",
+      msg: `Cadastro da família "${removedName}" removido permanentemente.`,
+    });
+    router.refresh();
+  }
+
   async function handleToggleFavorito(b: BeneficiarioCompleto) {
     setFeedback(null);
     setLoadingId(b.id);
@@ -395,28 +460,30 @@ export function BeneficiariosClient({
         </Alert>
       )}
 
-      {/* Faixa de 7 Indicadores Clicáveis (incluindo Msg. Enviada & Confirmadas) */}
+      {/* Faixa de 5 Indicadores Clicáveis */}
       <section
         aria-label="Indicadores rápidos de famílias e contato"
-        className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5"
+        className="grid grid-cols-2 sm:grid-cols-6 lg:grid-cols-12 gap-2.5"
       >
+        {/* 1. Total de Famílias */}
         <button
           type="button"
           onClick={clearFilters}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
             !hasActiveFilters
               ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
           }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Total
+            Total de Famílias
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
             {indicators.total}
           </p>
         </button>
 
+        {/* 2. Favoritos */}
         <button
           type="button"
           onClick={() => {
@@ -424,126 +491,174 @@ export function BeneficiariosClient({
             setFiltroContato("todos");
             setPage(1);
           }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
             filtroBeneficio === "favoritas"
               ? "border-amber-500 bg-[var(--color-warning-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
           }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
-            <Star className="h-3 w-3 text-amber-500 fill-amber-500" />
-            Favoritas
+            <Star className="h-3 w-3 text-amber-500 fill-amber-500 shrink-0" />
+            Favoritos
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
             {indicators.favoritos}
           </p>
         </button>
 
+        {/* 3. Contato Presencial */}
         <button
           type="button"
           onClick={() => {
-            setFiltroContato("aguardando_contato");
+            setFiltroContato("contato_presencial");
             setFiltroBeneficio("todos");
             setPage(1);
           }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroContato === "aguardando_contato"
+          className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${
+            filtroContato === "contato_presencial"
               ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
-        >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Aguardando Zap
-          </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-[var(--color-primary)] tabular-nums">
-            {indicators.aguardando}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setFiltroContato("mensagem_enviada");
-            setFiltroBeneficio("todos");
-            setPage(1);
-          }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroContato === "mensagem_enviada"
-              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
-        >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Msg. Enviada
-          </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
-            {indicators.enviadas}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setFiltroContato("confirmado");
-            setFiltroBeneficio("todos");
-            setPage(1);
-          }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroContato === "confirmado"
-              ? "border-[var(--color-success)] bg-[var(--color-success-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
           }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-[var(--color-success)]" />
-            Confirmadas
-          </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-[var(--color-success)] tabular-nums">
-            {indicators.confirmadas}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setFiltroBeneficio("com_senha");
-            setFiltroContato("todos");
-            setPage(1);
-          }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroBeneficio === "com_senha"
-              ? "border-[var(--color-success)] bg-[var(--color-success-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
-          }`}
-        >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Com Senha C
+            <UserCheck className="h-3 w-3 text-[var(--color-primary)] shrink-0" />
+            Contato Presencial
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
-            {indicators.comSenha}
+            {indicators.presencial}
           </p>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setFiltroBeneficio("atencao");
-            setFiltroContato("todos");
-            setPage(1);
-          }}
-          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroBeneficio === "atencao"
-              ? "border-amber-500 bg-[var(--color-warning-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
+        {/* 4. Mensagens Enviadas (Respondidas / Sem resposta) */}
+        <div
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${
+            filtroContato === "enviadas_todas" ||
+            filtroContato === "confirmado" ||
+            filtroContato === "sem_retorno" ||
+            filtroContato === "mensagem_enviada" ||
+            filtroContato === "sem_resposta"
+              ? "border-[var(--color-success)]/60 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-success)]/30"
+              : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Revisar / Espera
-          </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] tabular-nums">
-            {indicators.atencao}
-          </p>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroContato("enviadas_todas");
+              setFiltroBeneficio("todos");
+              setPage(1);
+            }}
+            className="w-full text-left cursor-pointer group"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition inline-flex items-center gap-1">
+              <MessageCircle className="h-3 w-3 text-[var(--color-success)] shrink-0" />
+              Mensagens Enviadas
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
+              {indicators.enviadasTotal}
+            </p>
+          </button>
+
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFiltroContato("confirmado");
+                setFiltroBeneficio("todos");
+                setPage(1);
+              }}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
+                filtroContato === "confirmado"
+                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+                  : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
+              }`}
+            >
+              <span className="truncate">Respondidas</span>
+              <span className="tabular-nums font-extrabold">{indicators.respondidas}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFiltroContato("sem_retorno");
+                setFiltroBeneficio("todos");
+                setPage(1);
+              }}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
+                filtroContato === "sem_retorno"
+                  ? "border-amber-600 bg-amber-600 text-white"
+                  : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] hover:border-amber-500/50"
+              }`}
+            >
+              <span className="truncate">Sem resp.</span>
+              <span className="tabular-nums font-extrabold">{indicators.semResposta}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 5. Senhas Entregues (Cestas / Brinquedos) */}
+        <div
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${
+            filtroBeneficio === "qualquer_senha" ||
+            filtroBeneficio === "com_senha" ||
+            filtroBeneficio === "com_brinquedo"
+              ? "border-[var(--color-primary)]/70 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-primary)]/30"
+              : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroBeneficio("qualquer_senha");
+              setFiltroContato("todos");
+              setPage(1);
+            }}
+            className="w-full text-left cursor-pointer group"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition">
+              Senhas Entregues
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-extrabold text-[var(--color-primary)] tabular-nums">
+              {indicators.senhasTotal}
+            </p>
+          </button>
+
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFiltroBeneficio("com_senha");
+                setFiltroContato("todos");
+                setPage(1);
+              }}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
+                filtroBeneficio === "com_senha"
+                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+                  : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
+              }`}
+            >
+              <span className="truncate">Cestas</span>
+              <span className="tabular-nums font-extrabold">{indicators.senhasCesta}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFiltroBeneficio("com_brinquedo");
+                setFiltroContato("todos");
+                setPage(1);
+              }}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${
+                filtroBeneficio === "com_brinquedo"
+                  ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                  : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]/50"
+              }`}
+            >
+              <span className="truncate">Brinq.</span>
+              <span className="tabular-nums font-extrabold">{indicators.senhasBrinq}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Barra Única de Filtros Combinados */}
@@ -587,6 +702,8 @@ export function BeneficiariosClient({
               className={swissSelectClass}
             >
               <option value="todos">Todos os status de envio</option>
+              <option value="enviadas_todas">Mensagens enviadas (todas)</option>
+              <option value="sem_retorno">Msg. enviada / Sem resposta</option>
               <option value="contatadas">Já contatadas (Zap, Confirmadas ou Presencial)</option>
               {STATUS_CONTATO_OPTIONS.map((st) => (
                 <option key={st} value={st}>
@@ -609,7 +726,9 @@ export function BeneficiariosClient({
             >
               <option value="todos">Todas as famílias</option>
               <option value="favoritas">Somente Favoritas</option>
-              <option value="com_senha">Com Senha C vinculada</option>
+              <option value="qualquer_senha">Com senha entregue (C ou B)</option>
+              <option value="com_senha">Com Senha C (Cesta)</option>
+              <option value="com_brinquedo">Com Senha B (Brinquedo)</option>
               <option value="sem_senha">Sem Senha C vinculada</option>
               <option value="com_criancas">Com crianças cadastradas</option>
               <option value="pendencias">Com pendências para revisão</option>
@@ -945,6 +1064,18 @@ export function BeneficiariosClient({
                       <Edit3 className="h-3.5 w-3.5" />
                       Ficha
                     </Button>
+
+                    {isAdmin && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setDeletingFamily(b)}
+                        aria-label={`Excluir família ${b.nome_responsavel}`}
+                        title="Excluir cadastro da família"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
@@ -987,10 +1118,70 @@ export function BeneficiariosClient({
         family={selected}
         edicaoId={edicaoId}
         userId={userId}
+        isAdmin={isAdmin}
         saldo={saldo}
         open={Boolean(selected)}
         onClose={() => setSelectedId(null)}
+        onFamilyDeleted={(nome) =>
+          setFeedback({
+            type: "ok",
+            msg: `Cadastro da família "${nome}" removido permanentemente.`,
+          })
+        }
       />
+
+      {/* Modal Confirmação de Exclusão de Família (Admin) */}
+      <Modal
+        open={Boolean(deletingFamily)}
+        onOpenChange={(open) => {
+          if (!open && !deletingLoading) setDeletingFamily(null);
+        }}
+        title="Excluir Família"
+        description={deletingFamily?.nome_responsavel}
+        accent="crimson"
+      >
+        {deletingFamily && (
+          <div className="space-y-4 text-sm">
+            {deletingFamily.senhas.some((s) => s.status !== "cancelada") ? (
+              <Alert variant="error" title="Exclusão bloqueada">
+                Esta família possui senha ativa ou entregue vinculada. Cancele as
+                senhas em Entrega de cestas antes de remover o cadastro para preservar
+                o controle de estoque.
+              </Alert>
+            ) : (
+              <Alert variant="warning" title="Ação irreversível">
+                Confirma a exclusão definitiva de{" "}
+                <strong>{deletingFamily.nome_responsavel}</strong>
+                {deletingFamily.criancas.length > 0
+                  ? ` e de ${deletingFamily.criancas.length} criança(s) vinculada(s)`
+                  : ""}
+                ? Registros cancelados ou de lista de espera desta família também serão
+                removidos.
+              </Alert>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button
+                variant="secondary"
+                disabled={deletingLoading}
+                onClick={() => setDeletingFamily(null)}
+              >
+                Cancelar
+              </Button>
+              {!deletingFamily.senhas.some((s) => s.status !== "cancelada") && (
+                <Button
+                  variant="danger"
+                  disabled={deletingLoading}
+                  onClick={handleConfirmDeleteFamily}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {deletingLoading ? "Excluindo..." : "Confirmar Exclusão"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Modal Pós-Reserva WhatsApp */}
       <Modal

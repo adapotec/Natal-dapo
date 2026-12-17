@@ -624,6 +624,11 @@ export type Database = {
         }
         Returns: Json
       }
+      excluir_beneficiario: {
+        Args: { p_beneficiario_id: string }
+        Returns: Json
+      }
+      excluir_crianca: { Args: { p_crianca_id: string }; Returns: Json }
       get_saldo_estoque: { Args: { p_edicao_id: string }; Returns: Json }
       reservar_chamamento_whatsapp: {
         Args: { p_beneficiario_id: string }

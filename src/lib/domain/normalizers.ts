@@ -244,5 +244,17 @@ export function traduzirErroRpc(errorMsg: string | undefined): string {
   if (errorMsg.includes("APENAS_ADMIN")) {
     return "Ação restrita a Administradores.";
   }
+  if (errorMsg.includes("FAMILIA_POSSUI_SENHA_ATIVA")) {
+    return "Esta família possui senha vinculada ou entregue. Cancele as senhas antes de excluir a família.";
+  }
+  if (errorMsg.includes("CRIANCA_POSSUI_SENHA_ATIVA")) {
+    return "Esta criança possui senha de brinquedo vinculada ou entregue. Cancele a senha antes de excluir o cadastro.";
+  }
+  if (errorMsg.includes("BENEFICIARIO_NAO_ENCONTRADO")) {
+    return "Família não encontrada ou já excluída.";
+  }
+  if (errorMsg.includes("CRIANCA_NAO_ENCONTRADA")) {
+    return "Criança não encontrada ou já excluída.";
+  }
   return errorMsg;
 }
