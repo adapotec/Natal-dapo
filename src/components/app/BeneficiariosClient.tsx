@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -138,19 +139,16 @@ export function BeneficiariosClient({
   const indicators = useMemo(() => {
     let favoritos = 0;
     let aguardando = 0;
-    let contatadas = 0;
+    let enviadas = 0;
+    let confirmadas = 0;
     let comSenha = 0;
     let atencao = 0;
 
     for (const b of beneficiarios) {
       if (b.favorito) favoritos++;
       if (b.status_contato === "aguardando_contato") aguardando++;
-      if (
-        b.status_contato === "mensagem_enviada" ||
-        b.status_contato === "contato_presencial"
-      ) {
-        contatadas++;
-      }
+      if (b.status_contato === "mensagem_enviada") enviadas++;
+      if (b.status_contato === "confirmado") confirmadas++;
       const hasC = b.senhas.some((s) => s.tipo === "cesta" && s.status !== "cancelada");
       if (hasC) comSenha++;
       const hasEsp = b.lista_espera.some((e) => e.status === "aguardando");
@@ -161,7 +159,8 @@ export function BeneficiariosClient({
       total: beneficiarios.length,
       favoritos,
       aguardando,
-      contatadas,
+      enviadas,
+      confirmadas,
       comSenha,
       atencao,
     };
@@ -173,6 +172,7 @@ export function BeneficiariosClient({
       if (filtroContato === "contatadas") {
         if (
           b.status_contato !== "mensagem_enviada" &&
+          b.status_contato !== "confirmado" &&
           b.status_contato !== "contato_presencial"
         ) {
           return false;
@@ -282,7 +282,11 @@ export function BeneficiariosClient({
             ultimo_contato_em: null,
             ultimo_contato_por: null,
           }
-        : { status_contato: novoStatus };
+        : {
+            status_contato: novoStatus,
+            ultimo_contato_em: new Date().toISOString(),
+            ultimo_contato_por: userId,
+          };
 
     const { error } = await supabase
       .from("beneficiarios")
@@ -391,10 +395,10 @@ export function BeneficiariosClient({
         </Alert>
       )}
 
-      {/* Faixa de 6 Indicadores Clicáveis (incluindo Favoritas) */}
+      {/* Faixa de 7 Indicadores Clicáveis (incluindo Msg. Enviada & Confirmadas) */}
       <section
         aria-label="Indicadores rápidos de famílias e contato"
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"
+        className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5"
       >
         <button
           type="button"
@@ -459,21 +463,43 @@ export function BeneficiariosClient({
         <button
           type="button"
           onClick={() => {
-            setFiltroContato("contatadas");
+            setFiltroContato("mensagem_enviada");
             setFiltroBeneficio("todos");
             setPage(1);
           }}
           className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
-            filtroContato === "contatadas"
-              ? "border-[var(--color-success)] bg-[var(--color-success-soft)]"
+            filtroContato === "mensagem_enviada"
+              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
               : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
           }`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Contatadas
+            Msg. Enviada
+          </p>
+          <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
+            {indicators.enviadas}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroContato("confirmado");
+            setFiltroBeneficio("todos");
+            setPage(1);
+          }}
+          className={`rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast ${
+            filtroContato === "confirmado"
+              ? "border-[var(--color-success)] bg-[var(--color-success-soft)]"
+              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
+          }`}
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
+            <CheckCircle2 className="h-3 w-3 text-[var(--color-success)]" />
+            Confirmadas
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--color-success)] tabular-nums">
-            {indicators.contatadas}
+            {indicators.confirmadas}
           </p>
         </button>
 
@@ -561,7 +587,7 @@ export function BeneficiariosClient({
               className={swissSelectClass}
             >
               <option value="todos">Todos os status de envio</option>
-              <option value="contatadas">Já contatadas (WhatsApp ou Presencial)</option>
+              <option value="contatadas">Já contatadas (Zap, Confirmadas ou Presencial)</option>
               {STATUS_CONTATO_OPTIONS.map((st) => (
                 <option key={st} value={st}>
                   {STATUS_CONTATO_META[st].label}
@@ -719,6 +745,12 @@ export function BeneficiariosClient({
                         <h2 className="font-bold text-sm text-[var(--text-primary)] leading-snug lg:truncate">
                           {b.nome_responsavel}
                         </h2>
+                        {b.status_contato === "confirmado" && (
+                          <Badge tone="success">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Confirmada
+                          </Badge>
+                        )}
                         {b.pendencias_validacao && <Badge tone="warning">Revisar</Badge>}
                         {hasSpecial && <Badge tone="crimson">Prioridade</Badge>}
                       </div>
@@ -775,7 +807,15 @@ export function BeneficiariosClient({
                       onChange={(e) =>
                         handleUpdateStatus(b.id, e.target.value as StatusContato)
                       }
-                      className="min-h-[44px] lg:min-h-[36px] w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 lg:px-2.5 py-1.5 lg:py-1 text-sm lg:text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--color-primary)] focus:outline-none cursor-pointer"
+                      className={`min-h-[44px] lg:min-h-[36px] w-full rounded-xl border px-3 lg:px-2.5 py-1.5 lg:py-1 text-sm lg:text-xs font-semibold focus:border-[var(--color-primary)] focus:outline-none cursor-pointer ${
+                        b.status_contato === "confirmado"
+                          ? "border-[var(--color-success)]/50 bg-[var(--color-success-soft)] text-[var(--color-success)]"
+                          : b.status_contato === "sem_resposta"
+                          ? "border-amber-500/40 bg-[var(--color-warning-soft)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)]"
+                          : b.status_contato === "numero_invalido"
+                          ? "border-[var(--color-danger)]/40 bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
+                          : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)]"
+                      }`}
                       title={
                         b.status_contato === "mensagem_enviada"
                           ? "Altere para 'Aguardando contato' caso queira reverter o envio"
@@ -880,6 +920,21 @@ export function BeneficiariosClient({
                         Presencial
                       </Button>
                     ) : null}
+
+                    {(b.status_contato === "mensagem_enviada" ||
+                      b.status_contato === "contato_presencial") && (
+                      <Button
+                        variant="pine"
+                        size="sm"
+                        disabled={loadingId === b.id}
+                        onClick={() => handleUpdateStatus(b.id, "confirmado")}
+                        title="Confirmar que a família respondeu e vai buscar no horário"
+                        aria-label={`Confirmar presença de ${b.nome_responsavel}`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Confirmar
+                      </Button>
+                    )}
 
                     <Button
                       variant="secondary"

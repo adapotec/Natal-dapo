@@ -10,6 +10,7 @@ export type GeneroEstoque = (typeof GENEROS_ESTOQUE)[number];
 export const STATUS_CONTATO_OPTIONS = [
   "aguardando_contato",
   "mensagem_enviada",
+  "confirmado",
   "sem_resposta",
   "numero_invalido",
   "contato_presencial",
@@ -22,7 +23,8 @@ export const STATUS_CONTATO_META: Record<
   { label: string; tone: "neutral" | "info" | "warning" | "danger" | "success" }
 > = {
   aguardando_contato: { label: "Aguardando contato", tone: "neutral" },
-  mensagem_enviada: { label: "Mensagem enviada", tone: "success" },
+  mensagem_enviada: { label: "Mensagem enviada", tone: "info" },
+  confirmado: { label: "Confirmado (vai buscar)", tone: "success" },
   sem_resposta: { label: "Sem resposta", tone: "warning" },
   numero_invalido: { label: "Número inválido / revisar", tone: "danger" },
   contato_presencial: { label: "Contato presencial / recado", tone: "info" },

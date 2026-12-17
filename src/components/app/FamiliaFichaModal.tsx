@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Baby, Gift, Package, Plus, UserCheck } from "lucide-react";
+import { Baby, CheckCircle2, Gift, Package, Plus, UserCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   FAIXAS_ETARIAS,
@@ -41,9 +41,11 @@ export type BeneficiarioCompleto = Tables<"beneficiarios"> & {
 };
 
 function buildFamilySteps(b: BeneficiarioCompleto): StepItem[] {
-  const contacted = ["mensagem_enviada", "contato_presencial"].includes(
-    b.status_contato
-  );
+  const contacted = [
+    "mensagem_enviada",
+    "confirmado",
+    "contato_presencial",
+  ].includes(b.status_contato);
   const contactAlert = ["sem_resposta", "numero_invalido"].includes(
     b.status_contato
   );
@@ -56,7 +58,7 @@ function buildFamilySteps(b: BeneficiarioCompleto): StepItem[] {
   return [
     { label: "Cadastrada", state: "done" },
     {
-      label: "Contatada",
+      label: b.status_contato === "confirmado" ? "Confirmada" : "Contatada",
       state: contacted || hasAnyTicket ? "done" : contactAlert ? "waitlist" : "pending",
     },
     {
@@ -182,6 +184,9 @@ export function FamiliaFichaModal({
     if (activeForm.status_contato === "aguardando_contato") {
       patch.ultimo_contato_em = null;
       patch.ultimo_contato_por = null;
+    } else if (activeForm.status_contato !== family.status_contato) {
+      patch.ultimo_contato_em = new Date().toISOString();
+      patch.ultimo_contato_por = userId;
     }
 
     const { error } = await supabase
@@ -195,6 +200,33 @@ export function FamiliaFichaModal({
       return;
     }
     setModalFeedback({ type: "ok", msg: "Ficha da família atualizada!" });
+    router.refresh();
+  }
+
+  async function handleConfirmPresenca() {
+    if (!family) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+
+    const { error } = await supabase
+      .from("beneficiarios")
+      .update({
+        status_contato: "confirmado",
+        ultimo_contato_em: new Date().toISOString(),
+        ultimo_contato_por: userId,
+      })
+      .eq("id", family.id);
+
+    setActionLoading(false);
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setFormState({ ...activeForm, status_contato: "confirmado" });
+    setModalFeedback({
+      type: "ok",
+      msg: "Presença confirmada! Família sinalizada para retirada no horário combinado.",
+    });
     router.refresh();
   }
 
@@ -397,6 +429,35 @@ export function FamiliaFichaModal({
     >
       <div className="space-y-5">
         <ProgressStepper steps={buildFamilySteps(family)} />
+
+        {(family.status_contato === "mensagem_enviada" ||
+          family.status_contato === "contato_presencial") && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-4 py-3 text-xs">
+            <span className="font-medium text-[var(--text-secondary)]">
+              A família já respondeu confirmando que vai buscar no horário combinado?
+            </span>
+            <Button
+              type="button"
+              variant="pine"
+              size="sm"
+              disabled={actionLoading}
+              onClick={handleConfirmPresenca}
+              className="shrink-0"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Confirmar presença
+            </Button>
+          </div>
+        )}
+
+        {family.status_contato === "confirmado" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-success)]/35 bg-[var(--color-success-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--color-success)]">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Presença confirmada para retirada no horário combinado
+            </span>
+          </div>
+        )}
 
         {/* Navegação interna limpa no Modal */}
         <div
@@ -850,7 +911,8 @@ export function FamiliaFichaModal({
                   Marcar família nos Favoritos
                 </label>
 
-                {activeForm.status_contato === "mensagem_enviada" && (
+                {(activeForm.status_contato === "mensagem_enviada" ||
+                  activeForm.status_contato === "confirmado") && (
                   <button
                     type="button"
                     onClick={() =>

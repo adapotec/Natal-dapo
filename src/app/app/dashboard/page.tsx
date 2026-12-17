@@ -64,7 +64,8 @@ export default async function DashboardPage() {
   const totalFamilias = familias.length;
 
   let aguardandoContato = 0;
-  let contatadas = 0;
+  let mensagemEnviada = 0;
+  let confirmados = 0;
   let semRetornoOuInvalido = 0;
   let pendenciasCount = 0;
   let familiasComCesta = 0;
@@ -76,12 +77,9 @@ export default async function DashboardPage() {
 
   for (const f of familias) {
     if (f.status_contato === "aguardando_contato") aguardandoContato++;
+    else if (f.status_contato === "mensagem_enviada") mensagemEnviada++;
+    else if (f.status_contato === "confirmado") confirmados++;
     else if (
-      f.status_contato === "mensagem_enviada" ||
-      f.status_contato === "contato_presencial"
-    ) {
-      contatadas++;
-    } else if (
       f.status_contato === "sem_resposta" ||
       f.status_contato === "numero_invalido"
     ) {
@@ -157,13 +155,22 @@ export default async function DashboardPage() {
         href: "/app/beneficiarios?contato=aguardando_contato",
       },
       {
-        id: "contatadas",
-        label: "Contatadas / Confirmadas",
-        hint: "Mensagem enviada ou contato presencial",
-        count: contatadas,
-        pct: pct(contatadas),
-        tone: "success",
+        id: "enviadas",
+        label: "Mensagem Enviada (Aguard. Retorno)",
+        hint: "Aguardando família responder confirmando retirada",
+        count: mensagemEnviada,
+        pct: pct(mensagemEnviada),
+        tone: "warning",
         href: "/app/beneficiarios?contato=mensagem_enviada",
+      },
+      {
+        id: "confirmados",
+        label: "Confirmaram Presença",
+        hint: "Responderam e confirmaram retirada no horário combinado",
+        count: confirmados,
+        pct: pct(confirmados),
+        tone: "success",
+        href: "/app/beneficiarios?contato=confirmado",
       },
       {
         id: "senhas",
