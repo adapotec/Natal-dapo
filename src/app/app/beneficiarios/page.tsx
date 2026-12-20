@@ -9,7 +9,13 @@ export const dynamic = "force-dynamic";
 export default async function BeneficiariosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filtro?: string; contato?: string }>;
+  searchParams: Promise<{
+    busca?: string;
+    filtro?: string;
+    contato?: string;
+    regiao?: string;
+    pagina?: string;
+  }>;
 }) {
   const { profile, activeEdition } = await requireActiveUser();
   const params = await searchParams;
@@ -36,6 +42,11 @@ export default async function BeneficiariosPage({
     supabase.rpc("get_saldo_estoque", { p_edicao_id: activeEdition.id }),
   ]);
 
+  const initialPage = Math.max(
+    1,
+    Number.parseInt(params.pagina ?? "1", 10) || 1
+  );
+
   return (
     <BeneficiariosClient
       edicaoId={activeEdition.id}
@@ -43,8 +54,11 @@ export default async function BeneficiariosPage({
       isAdmin={profile.role === "admin"}
       beneficiarios={(data as unknown as BeneficiarioCompleto[]) ?? []}
       saldo={(saldoRes.data as unknown as SaldoEstoqueResponse | null) ?? null}
+      initialBusca={params.busca ?? ""}
       initialFilter={params.filtro ?? "todos"}
       initialContato={params.contato ?? "todos"}
+      initialRegiao={params.regiao ?? "todas"}
+      initialPage={initialPage}
     />
   );
 }

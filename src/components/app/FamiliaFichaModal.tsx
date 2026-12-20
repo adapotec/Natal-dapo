@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import {
   Baby,
   CheckCircle2,
@@ -155,9 +154,7 @@ export function FamiliaFichaModal({
   onSaldoSynced?: (saldo: SaldoEstoqueResponse) => void;
   onFamilyDeleted?: (id: string, nome: string) => void;
 }) {
-  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [, startTransition] = useTransition();
 
   const [tab, setTab] = useState<"senhas" | "cadastro">("senhas");
   const [cestaInput, setCestaInput] = useState("");
@@ -242,7 +239,6 @@ export function FamiliaFichaModal({
     if (saldoRes?.data) {
       onSaldoSynced?.(saldoRes.data as unknown as SaldoEstoqueResponse);
     }
-    startTransition(() => router.refresh());
   }
 
   async function handleSaveFamily(e: React.FormEvent) {
@@ -304,7 +300,6 @@ export function FamiliaFichaModal({
       onFamilySynced?.(data as unknown as BeneficiarioCompleto);
     }
     setModalFeedback({ type: "ok", msg: "Ficha da família atualizada!" });
-    startTransition(() => router.refresh());
   }
 
   async function handleConfirmPresenca() {
@@ -336,7 +331,6 @@ export function FamiliaFichaModal({
       type: "ok",
       msg: "Presença confirmada! Família sinalizada para retirada no horário combinado.",
     });
-    startTransition(() => router.refresh());
   }
 
   async function handleUpdateChild(
@@ -415,7 +409,6 @@ export function FamiliaFichaModal({
     const removedName = family.nome_responsavel;
     onClose();
     onFamilyDeleted?.(removedId, removedName);
-    startTransition(() => router.refresh());
   }
 
   async function handleAddChild(e: React.FormEvent) {

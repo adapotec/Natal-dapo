@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -98,21 +97,24 @@ export function BeneficiariosClient({
   isAdmin,
   beneficiarios,
   saldo,
+  initialBusca = "",
   initialFilter = "todos",
   initialContato = "todos",
+  initialRegiao = "todas",
+  initialPage = 1,
 }: {
   edicaoId: string;
   userId: string;
   isAdmin: boolean;
   beneficiarios: BeneficiarioCompleto[];
   saldo: SaldoEstoqueResponse | null;
+  initialBusca?: string;
   initialFilter?: string;
   initialContato?: string;
+  initialRegiao?: string;
+  initialPage?: number;
 }) {
-  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [, startTransition] = useTransition();
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [freshMap, setFreshMap] = useState<
     Record<string, BeneficiarioCompleto | null>
@@ -120,19 +122,6 @@ export function BeneficiariosClient({
   const [freshSaldo, setFreshSaldo] = useState<SaldoEstoqueResponse | null>(
     null
   );
-
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-    };
-  }, []);
-
-  function scheduleBackgroundRefresh() {
-    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-    refreshTimerRef.current = setTimeout(() => {
-      startTransition(() => router.refresh());
-    }, 500);
-  }
 
   const saldoAtual = freshSaldo ?? saldo;
 
@@ -170,11 +159,27 @@ export function BeneficiariosClient({
     return merged;
   }, [beneficiarios, freshMap]);
 
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useState(initialBusca);
   const [filtroBeneficio, setFiltroBeneficio] = useState(initialFilter);
   const [filtroContato, setFiltroContato] = useState(initialContato);
-  const [filtroRegiao, setFiltroRegiao] = useState("todas");
-  const [page, setPage] = useState(1);
+  const [filtroRegiao, setFiltroRegiao] = useState(initialRegiao);
+  const [page, setPage] = useState(initialPage);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (busca.trim()) params.set("busca", busca.trim());
+    if (filtroBeneficio !== "todos") params.set("filtro", filtroBeneficio);
+    if (filtroContato !== "todos") params.set("contato", filtroContato);
+    if (filtroRegiao !== "todas") params.set("regiao", filtroRegiao);
+    if (page > 1) params.set("pagina", String(page));
+    const qs = params.toString();
+    const nextUrl = qs
+      ? `${window.location.pathname}?${qs}`
+      : window.location.pathname;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [busca, filtroBeneficio, filtroContato, filtroRegiao, page]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openObsId, setOpenObsId] = useState<string | null>(null);
@@ -443,7 +448,17 @@ export function BeneficiariosClient({
 
     if (error) {
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
-      scheduleBackgroundRefresh();
+      const { data: latest } = await supabase
+        .from("beneficiarios")
+        .select("*, criancas(*), senhas(*), lista_espera(*)")
+        .eq("id", b.id)
+        .single();
+      if (latest) {
+        setFreshMap((prev) => ({
+          ...prev,
+          [b.id]: latest as unknown as BeneficiarioCompleto,
+        }));
+      }
       return;
     }
 
@@ -470,7 +485,6 @@ export function BeneficiariosClient({
       mensagem: res.mensagem_preenchida,
       waUrl,
     });
-    scheduleBackgroundRefresh();
   }
 
   async function handleUpdateStatus(id: string, novoStatus: StatusContato) {
@@ -546,7 +560,6 @@ export function BeneficiariosClient({
           ? 'Status revertido para "Aguardando contato".'
           : `Status atualizado para "${STATUS_CONTATO_META[novoStatus].label}".`,
     });
-    scheduleBackgroundRefresh();
   }
 
   async function handleConfirmDeleteFamily() {
@@ -573,7 +586,6 @@ export function BeneficiariosClient({
       type: "ok",
       msg: `Cadastro da família "${removedName}" removido permanentemente.`,
     });
-    scheduleBackgroundRefresh();
   }
 
   async function handleToggleFavorito(b: BeneficiarioCompleto) {
@@ -605,7 +617,6 @@ export function BeneficiariosClient({
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
-    scheduleBackgroundRefresh();
   }
 
   async function handleCreateFamily(e: React.FormEvent) {
@@ -650,7 +661,6 @@ export function BeneficiariosClient({
     setNewFamTel("");
     setNewFamEnd("");
     setFeedback({ type: "ok", msg: "Família cadastrada na edição ativa." });
-    scheduleBackgroundRefresh();
   }
 
   return (
@@ -1510,7 +1520,6 @@ export function BeneficiariosClient({
             type: "ok",
             msg: `Cadastro da família "${nome}" removido permanentemente.`,
           });
-          scheduleBackgroundRefresh();
         }}
       />
 
