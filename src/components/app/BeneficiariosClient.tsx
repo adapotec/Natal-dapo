@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -110,7 +110,65 @@ export function BeneficiariosClient({
   initialContato?: string;
 }) {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [freshMap, setFreshMap] = useState<
+    Record<string, BeneficiarioCompleto | null>
+  >({});
+  const [freshSaldo, setFreshSaldo] = useState<SaldoEstoqueResponse | null>(
+    null
+  );
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
+  function scheduleBackgroundRefresh() {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => {
+      startTransition(() => router.refresh());
+    }, 500);
+  }
+
+  const saldoAtual = freshSaldo ?? saldo;
+
+  const beneficiariosList = useMemo(() => {
+    const keys = Object.keys(freshMap);
+    if (keys.length === 0) return beneficiarios;
+
+    const baseIds = new Set<string>();
+    const merged: BeneficiarioCompleto[] = [];
+
+    for (const b of beneficiarios) {
+      baseIds.add(b.id);
+      if (Object.prototype.hasOwnProperty.call(freshMap, b.id)) {
+        const override = freshMap[b.id];
+        if (override !== null) merged.push(override);
+      } else {
+        merged.push(b);
+      }
+    }
+
+    let hasAdded = false;
+    for (const id of keys) {
+      const override = freshMap[id];
+      if (override !== null && !baseIds.has(id)) {
+        merged.push(override);
+        hasAdded = true;
+      }
+    }
+
+    if (hasAdded) {
+      merged.sort((a, b) =>
+        a.nome_responsavel.localeCompare(b.nome_responsavel, "pt-BR")
+      );
+    }
+    return merged;
+  }, [beneficiarios, freshMap]);
 
   const [busca, setBusca] = useState("");
   const [filtroBeneficio, setFiltroBeneficio] = useState(initialFilter);
@@ -146,31 +204,33 @@ export function BeneficiariosClient({
   const [creatingFam, setCreatingFam] = useState(false);
 
   const selected = useMemo(
-    () => beneficiarios.find((b) => b.id === selectedId) ?? null,
-    [beneficiarios, selectedId]
+    () => beneficiariosList.find((b) => b.id === selectedId) ?? null,
+    [beneficiariosList, selectedId]
   );
 
   const existingNames = useMemo(
     () =>
-      new Set(beneficiarios.map((b) => normalizarTextoBusca(b.nome_responsavel))),
-    [beneficiarios]
+      new Set(
+        beneficiariosList.map((b) => normalizarTextoBusca(b.nome_responsavel))
+      ),
+    [beneficiariosList]
   );
 
   const existingPhones = useMemo(
     () =>
       new Set(
-        beneficiarios.map((b) => b.contato).filter((c): c is string => Boolean(c))
+        beneficiariosList.map((b) => b.contato).filter((c): c is string => Boolean(c))
       ),
-    [beneficiarios]
+    [beneficiariosList]
   );
 
   const regioesDisponiveis = useMemo(() => {
     const set = new Set<string>(REGIOES_CANONICAS);
-    for (const b of beneficiarios) {
+    for (const b of beneficiariosList) {
       if (b.regiao?.trim()) set.add(b.regiao.trim());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [beneficiarios]);
+  }, [beneficiariosList]);
 
   const indicators = useMemo(() => {
     let favoritos = 0;
@@ -181,7 +241,7 @@ export function BeneficiariosClient({
     let senhasCesta = 0;
     let senhasBrinq = 0;
 
-    for (const b of beneficiarios) {
+    for (const b of beneficiariosList) {
       if (b.favorito) favoritos++;
       if (b.status_contato === "contato_presencial") presencial++;
       if (
@@ -206,7 +266,7 @@ export function BeneficiariosClient({
     }
 
     return {
-      total: beneficiarios.length,
+      total: beneficiariosList.length,
       favoritos,
       presencial,
       enviadasTotal,
@@ -216,13 +276,13 @@ export function BeneficiariosClient({
       senhasBrinq,
       senhasTotal: senhasCesta + senhasBrinq,
     };
-  }, [beneficiarios]);
+  }, [beneficiariosList]);
 
   const filtrados = useMemo(() => {
     const q = busca.trim();
     const matched: Array<{ item: BeneficiarioCompleto; score: number }> = [];
 
-    for (const b of beneficiarios) {
+    for (const b of beneficiariosList) {
       if (filtroContato === "enviadas_todas") {
         if (
           b.status_contato !== "mensagem_enviada" &&
@@ -313,7 +373,7 @@ export function BeneficiariosClient({
     }
 
     return matched.map((m) => m.item);
-  }, [beneficiarios, busca, filtroContato, filtroBeneficio, filtroRegiao]);
+  }, [beneficiariosList, busca, filtroContato, filtroBeneficio, filtroRegiao]);
 
   const totalPages = Math.max(1, Math.ceil(filtrados.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -383,7 +443,7 @@ export function BeneficiariosClient({
 
     if (error) {
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
-      router.refresh();
+      scheduleBackgroundRefresh();
       return;
     }
 
@@ -394,41 +454,90 @@ export function BeneficiariosClient({
     };
     const waUrl = buildWhatsAppUrl(res.contato, res.mensagem_preenchida);
 
+    setFreshMap((prev) => ({
+      ...prev,
+      [b.id]: {
+        ...b,
+        status_contato: "mensagem_enviada",
+        ultimo_contato_em: new Date().toISOString(),
+        ultimo_contato_por: userId,
+      },
+    }));
+
     setReservaModal({
       nome: res.nome_responsavel,
       contato: res.contato,
       mensagem: res.mensagem_preenchida,
       waUrl,
     });
-    router.refresh();
+    scheduleBackgroundRefresh();
   }
 
   async function handleUpdateStatus(id: string, novoStatus: StatusContato) {
     setFeedback(null);
-    setLoadingId(id);
+    const currentRow = beneficiariosList.find((b) => b.id === id);
+    const hadOverride = Object.prototype.hasOwnProperty.call(freshMap, id);
+    const prevOverride = freshMap[id];
 
+    const nowIso = new Date().toISOString();
     const patch =
       novoStatus === "aguardando_contato"
         ? {
-          status_contato: novoStatus,
-          ultimo_contato_em: null,
-          ultimo_contato_por: null,
-        }
+            status_contato: novoStatus,
+            ultimo_contato_em: null,
+            ultimo_contato_por: null,
+          }
         : {
-          status_contato: novoStatus,
-          ultimo_contato_em: new Date().toISOString(),
-          ultimo_contato_por: userId,
-        };
+            status_contato: novoStatus,
+            ultimo_contato_em: nowIso,
+            ultimo_contato_por: userId,
+          };
 
-    const { error } = await supabase
+    if (currentRow) {
+      const nextPend = calcularPendenciasCadastro({
+        nome_responsavel: currentRow.nome_responsavel,
+        endereco: currentRow.endereco,
+        contato: currentRow.contato,
+        referencia_contato: currentRow.referencia_contato,
+        status_contato: novoStatus,
+        criancas: currentRow.criancas,
+      });
+      setFreshMap((prev) => ({
+        ...prev,
+        [id]: {
+          ...currentRow,
+          ...patch,
+          pendencias_validacao: nextPend.length ? nextPend.join("; ") : null,
+        },
+      }));
+    }
+
+    const { data, error } = await supabase
       .from("beneficiarios")
       .update(patch)
-      .eq("id", id);
-    setLoadingId(null);
+      .eq("id", id)
+      .select("*, criancas(*), senhas(*), lista_espera(*)")
+      .single();
 
     if (error) {
+      setFreshMap((prev) => {
+        const next = { ...prev };
+        if (hadOverride) {
+          next[id] = prevOverride;
+        } else {
+          delete next[id];
+        }
+        return next;
+      });
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
+    }
+
+    if (data) {
+      setFreshMap((prev) => ({
+        ...prev,
+        [id]: data as unknown as BeneficiarioCompleto,
+      }));
     }
     setFeedback({
       type: "ok",
@@ -437,7 +546,7 @@ export function BeneficiariosClient({
           ? 'Status revertido para "Aguardando contato".'
           : `Status atualizado para "${STATUS_CONTATO_META[novoStatus].label}".`,
     });
-    router.refresh();
+    scheduleBackgroundRefresh();
   }
 
   async function handleConfirmDeleteFamily() {
@@ -455,31 +564,48 @@ export function BeneficiariosClient({
       return;
     }
 
+    const removedId = deletingFamily.id;
     const removedName = deletingFamily.nome_responsavel;
-    if (selectedId === deletingFamily.id) setSelectedId(null);
+    if (selectedId === removedId) setSelectedId(null);
     setDeletingFamily(null);
+    setFreshMap((prev) => ({ ...prev, [removedId]: null }));
     setFeedback({
       type: "ok",
       msg: `Cadastro da família "${removedName}" removido permanentemente.`,
     });
-    router.refresh();
+    scheduleBackgroundRefresh();
   }
 
   async function handleToggleFavorito(b: BeneficiarioCompleto) {
     setFeedback(null);
-    setLoadingId(b.id);
     const nextVal = !b.favorito;
+    const hadOverride = Object.prototype.hasOwnProperty.call(freshMap, b.id);
+    const prevOverride = freshMap[b.id];
+
+    setFreshMap((prev) => ({
+      ...prev,
+      [b.id]: { ...b, favorito: nextVal },
+    }));
+
     const { error } = await supabase
       .from("beneficiarios")
       .update({ favorito: nextVal })
       .eq("id", b.id);
-    setLoadingId(null);
 
     if (error) {
+      setFreshMap((prev) => {
+        const next = { ...prev };
+        if (hadOverride) {
+          next[b.id] = prevOverride;
+        } else {
+          delete next[b.id];
+        }
+        return next;
+      });
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
-    router.refresh();
+    scheduleBackgroundRefresh();
   }
 
   async function handleCreateFamily(e: React.FormEvent) {
@@ -494,21 +620,29 @@ export function BeneficiariosClient({
       referencia_contato: tel.referenciaContato,
       status_contato: tel.statusSugerido,
     });
-    const { error } = await supabase.from("beneficiarios").insert({
-      edicao_id: edicaoId,
-      nome_responsavel: newFamName.trim(),
-      nome_conjuge: newFamConjuge.trim() || null,
-      contato: tel.contato,
-      referencia_contato: tel.referenciaContato,
-      regiao: newFamRegiao || null,
-      endereco: newFamEnd.trim() || null,
-      status_contato: tel.statusSugerido,
-      pendencias_validacao: pendencias.length ? pendencias.join("; ") : null,
-    });
+    const { data, error } = await supabase
+      .from("beneficiarios")
+      .insert({
+        edicao_id: edicaoId,
+        nome_responsavel: newFamName.trim(),
+        nome_conjuge: newFamConjuge.trim() || null,
+        contato: tel.contato,
+        referencia_contato: tel.referenciaContato,
+        regiao: newFamRegiao || null,
+        endereco: newFamEnd.trim() || null,
+        status_contato: tel.statusSugerido,
+        pendencias_validacao: pendencias.length ? pendencias.join("; ") : null,
+      })
+      .select("*, criancas(*), senhas(*), lista_espera(*)")
+      .single();
     setCreatingFam(false);
     if (error) {
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
+    }
+    if (data) {
+      const created = data as unknown as BeneficiarioCompleto;
+      setFreshMap((prev) => ({ ...prev, [created.id]: created }));
     }
     setShowNewFamily(false);
     setNewFamName("");
@@ -516,13 +650,13 @@ export function BeneficiariosClient({
     setNewFamTel("");
     setNewFamEnd("");
     setFeedback({ type: "ok", msg: "Família cadastrada na edição ativa." });
-    router.refresh();
+    scheduleBackgroundRefresh();
   }
 
   return (
     <div className="space-y-4">
       <TopbarSlot
-        subtitle={`Saldo: ${saldo?.cestas.disponivel ?? 0} cestas • ${saldo?.brinquedos_total.disponivel ?? 0} brinquedos`}
+        subtitle={`Saldo: ${saldoAtual?.cestas.disponivel ?? 0} cestas • ${saldoAtual?.brinquedos_total.disponivel ?? 0} brinquedos`}
         actions={
           isAdmin ? (
             <div className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2">
@@ -1363,15 +1497,21 @@ export function BeneficiariosClient({
         edicaoId={edicaoId}
         userId={userId}
         isAdmin={isAdmin}
-        saldo={saldo}
+        saldo={saldoAtual}
         open={Boolean(selected)}
         onClose={() => setSelectedId(null)}
-        onFamilyDeleted={(nome) =>
+        onFamilySynced={(updated) =>
+          setFreshMap((prev) => ({ ...prev, [updated.id]: updated }))
+        }
+        onSaldoSynced={(nextSaldo) => setFreshSaldo(nextSaldo)}
+        onFamilyDeleted={(id, nome) => {
+          setFreshMap((prev) => ({ ...prev, [id]: null }));
           setFeedback({
             type: "ok",
             msg: `Cadastro da família "${nome}" removido permanentemente.`,
-          })
-        }
+          });
+          scheduleBackgroundRefresh();
+        }}
       />
 
       {/* Modal Confirmação de Exclusão de Família (Admin) */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Baby,
@@ -140,6 +140,8 @@ export function FamiliaFichaModal({
   saldo,
   open,
   onClose,
+  onFamilySynced,
+  onSaldoSynced,
   onFamilyDeleted,
 }: {
   family: BeneficiarioCompleto | null;
@@ -149,10 +151,13 @@ export function FamiliaFichaModal({
   saldo: SaldoEstoqueResponse | null;
   open: boolean;
   onClose: () => void;
-  onFamilyDeleted?: (nome: string) => void;
+  onFamilySynced?: (family: BeneficiarioCompleto) => void;
+  onSaldoSynced?: (saldo: SaldoEstoqueResponse) => void;
+  onFamilyDeleted?: (id: string, nome: string) => void;
 }) {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
 
   const [tab, setTab] = useState<"senhas" | "cadastro">("senhas");
   const [cestaInput, setCestaInput] = useState("");
@@ -219,6 +224,27 @@ export function FamiliaFichaModal({
     return esp + uni;
   }
 
+  async function syncFamilyAndSaldo(refreshSaldo = false) {
+    if (!family) return;
+    const [famRes, saldoRes] = await Promise.all([
+      supabase
+        .from("beneficiarios")
+        .select("*, criancas(*), senhas(*), lista_espera(*)")
+        .eq("id", family.id)
+        .single(),
+      refreshSaldo
+        ? supabase.rpc("get_saldo_estoque", { p_edicao_id: edicaoId })
+        : Promise.resolve(null),
+    ]);
+    if (famRes.data) {
+      onFamilySynced?.(famRes.data as unknown as BeneficiarioCompleto);
+    }
+    if (saldoRes?.data) {
+      onSaldoSynced?.(saldoRes.data as unknown as SaldoEstoqueResponse);
+    }
+    startTransition(() => router.refresh());
+  }
+
   async function handleSaveFamily(e: React.FormEvent) {
     e.preventDefault();
     if (!family) return;
@@ -262,18 +288,23 @@ export function FamiliaFichaModal({
       patch.ultimo_contato_por = userId;
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("beneficiarios")
       .update(patch)
-      .eq("id", family.id);
+      .eq("id", family.id)
+      .select("*, criancas(*), senhas(*), lista_espera(*)")
+      .single();
 
     setActionLoading(false);
     if (error) {
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    if (data) {
+      onFamilySynced?.(data as unknown as BeneficiarioCompleto);
+    }
     setModalFeedback({ type: "ok", msg: "Ficha da família atualizada!" });
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   async function handleConfirmPresenca() {
@@ -281,26 +312,31 @@ export function FamiliaFichaModal({
     setActionLoading(true);
     setModalFeedback(null);
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("beneficiarios")
       .update({
         status_contato: "confirmado",
         ultimo_contato_em: new Date().toISOString(),
         ultimo_contato_por: userId,
       })
-      .eq("id", family.id);
+      .eq("id", family.id)
+      .select("*, criancas(*), senhas(*), lista_espera(*)")
+      .single();
 
     setActionLoading(false);
     if (error) {
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    if (data) {
+      onFamilySynced?.(data as unknown as BeneficiarioCompleto);
+    }
     setFormState({ ...activeForm, status_contato: "confirmado" });
     setModalFeedback({
       type: "ok",
       msg: "Presença confirmada! Família sinalizada para retirada no horário combinado.",
     });
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   async function handleUpdateChild(
@@ -330,13 +366,14 @@ export function FamiliaFichaModal({
       })
       .eq("id", childId);
 
-    setActionLoading(false);
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({ type: "ok", msg: "Dados da criança atualizados!" });
-    router.refresh();
   }
 
   async function handleDeleteChild(childId: string, childName: string) {
@@ -345,18 +382,19 @@ export function FamiliaFichaModal({
     const { error } = await supabase.rpc("excluir_crianca", {
       p_crianca_id: childId,
     });
-    setActionLoading(false);
     setConfirmDeleteChildId(null);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({
       type: "ok",
       msg: `Cadastro de "${childName}" removido da família.`,
     });
-    router.refresh();
   }
 
   async function handleDeleteFamily() {
@@ -373,10 +411,11 @@ export function FamiliaFichaModal({
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    const removedId = family.id;
     const removedName = family.nome_responsavel;
     onClose();
-    onFamilyDeleted?.(removedName);
-    router.refresh();
+    onFamilyDeleted?.(removedId, removedName);
+    startTransition(() => router.refresh());
   }
 
   async function handleAddChild(e: React.FormEvent) {
@@ -396,16 +435,17 @@ export function FamiliaFichaModal({
       necessidade_especial: novaCriNec.trim() || null,
     });
 
-    setActionLoading(false);
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
     setNovaCriNome("");
     setNovaCriIdade("");
     setNovaCriNec("");
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({ type: "ok", msg: "Criança adicionada à família!" });
-    router.refresh();
   }
 
   async function handleVincularCesta(permitirExtra = false) {
@@ -418,21 +458,22 @@ export function FamiliaFichaModal({
       p_numero_senha: cestaInput,
       p_permitir_cesta_extra: permitirExtra,
     });
-    setActionLoading(false);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
     setCestaInput("");
     setShowExtraCesta(false);
+    await syncFamilyAndSaldo(true);
+    setActionLoading(false);
     setModalFeedback({
       type: "ok",
       msg: permitirExtra
         ? "Senha de cesta extra vinculada à família!"
         : "Senha de cesta vinculada com sucesso!",
     });
-    router.refresh();
   }
 
   async function handleVincularBrinquedo(criancaId: string) {
@@ -448,15 +489,16 @@ export function FamiliaFichaModal({
       p_crianca_id: criancaId,
       p_numero_senha: rawNum,
     });
-    setActionLoading(false);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
     setToyInputs((prev) => ({ ...prev, [criancaId]: "" }));
+    await syncFamilyAndSaldo(true);
+    setActionLoading(false);
     setModalFeedback({ type: "ok", msg: "Senha de brinquedo vinculada com sucesso!" });
-    router.refresh();
   }
 
   async function handleWaitlistCesta(prioridade: boolean) {
@@ -475,19 +517,20 @@ export function FamiliaFichaModal({
         : "Sem prioridade — incluída mesmo com cestas disponíveis (aguardando sobra)",
       created_by: userId,
     });
-    setActionLoading(false);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({
       type: "ok",
       msg: prioridade
         ? "Família incluída na Lista de Espera (Cesta)."
         : "Família incluída na Lista de Espera de Cesta (sem prioridade — aguarda sobra).",
     });
-    router.refresh();
   }
 
   async function handleWaitlistBrinquedo(
@@ -528,19 +571,20 @@ export function FamiliaFichaModal({
       observacao,
       created_by: userId,
     });
-    setActionLoading(false);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({
       type: "ok",
       msg: prioridade
         ? `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}).`
         : `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}, sem prioridade — aguarda sobra).`,
     });
-    router.refresh();
   }
 
   async function handleRemoveWaitlist(waitlistId: string, itemLabel: string) {
@@ -551,17 +595,18 @@ export function FamiliaFichaModal({
       .from("lista_espera")
       .update({ status: "cancelada" })
       .eq("id", waitlistId);
-    setActionLoading(false);
 
     if (error) {
+      setActionLoading(false);
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    await syncFamilyAndSaldo(false);
+    setActionLoading(false);
     setModalFeedback({
       type: "ok",
       msg: `${itemLabel} removido(a) da Lista de Espera.`,
     });
-    router.refresh();
   }
 
   const senhasCesta = family.senhas.filter(
@@ -580,6 +625,7 @@ export function FamiliaFichaModal({
           setConfirmDeleteChildId(null);
           setConfirmDeleteFamily(false);
           setShowExtraCesta(false);
+          setFormState(null);
           onClose();
         }
       }}

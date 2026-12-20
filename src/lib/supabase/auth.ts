@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/types/database.types";
@@ -5,11 +6,11 @@ import type { Tables } from "@/types/database.types";
 export type UserProfile = Tables<"profiles">;
 export type ActiveEdition = Tables<"edicoes">;
 
-export async function getActiveUserContext(): Promise<{
+export const getActiveUserContext = cache(async (): Promise<{
   profile: UserProfile | null;
   activeEdition: ActiveEdition | null;
   reason?: "unauthenticated" | "inactive" | "no_profile";
-}> {
+}> => {
   const supabase = await createClient();
   const { data: claimsData } = await supabase.auth.getClaims();
   const userId = claimsData?.claims?.sub;
@@ -18,11 +19,10 @@ export async function getActiveUserContext(): Promise<{
     return { profile: null, activeEdition: null, reason: "unauthenticated" };
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data: profile }, { data: activeEdition }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    supabase.from("edicoes").select("*").eq("status", "ativa").maybeSingle(),
+  ]);
 
   if (!profile) {
     return { profile: null, activeEdition: null, reason: "no_profile" };
@@ -32,14 +32,8 @@ export async function getActiveUserContext(): Promise<{
     return { profile, activeEdition: null, reason: "inactive" };
   }
 
-  const { data: activeEdition } = await supabase
-    .from("edicoes")
-    .select("*")
-    .eq("status", "ativa")
-    .maybeSingle();
-
   return { profile, activeEdition };
-}
+});
 
 export async function requireActiveUser() {
   const ctx = await getActiveUserContext();

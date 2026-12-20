@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
@@ -46,6 +46,43 @@ export function AdminClient({
 }: AdminClientProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
+
+  const [freshProfiles, setFreshProfiles] = useState<
+    Record<string, Tables<"profiles">>
+  >({});
+  const [freshTemplates, setFreshTemplates] = useState<
+    Record<string, Tables<"templates_whatsapp"> | null>
+  >({});
+
+  const profilesList = useMemo(
+    () =>
+      Object.keys(freshProfiles).length === 0
+        ? profiles
+        : profiles.map((p) => freshProfiles[p.id] ?? p),
+    [profiles, freshProfiles]
+  );
+
+  const templatesList = useMemo(() => {
+    const keys = Object.keys(freshTemplates);
+    if (keys.length === 0) return templates;
+    const baseIds = new Set<string>();
+    const out: Tables<"templates_whatsapp">[] = [];
+    for (const t of templates) {
+      baseIds.add(t.id);
+      if (Object.prototype.hasOwnProperty.call(freshTemplates, t.id)) {
+        const next = freshTemplates[t.id];
+        if (next !== null) out.push(next);
+      } else {
+        out.push(t);
+      }
+    }
+    for (const id of keys) {
+      const next = freshTemplates[id];
+      if (next !== null && !baseIds.has(id)) out.unshift(next);
+    }
+    return out;
+  }, [templates, freshTemplates]);
 
   const [tab, setTab] = useState<"edicoes" | "templates" | "equipe">("edicoes");
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +105,7 @@ export function AdminClient({
 
   const filteredProfiles = useMemo(() => {
     const q = teamSearch.trim();
-    return profiles.filter((p) => {
+    return profilesList.filter((p) => {
       if (teamStatusFilter === "ativos" && !p.ativo) return false;
       if (teamStatusFilter === "inativos" && p.ativo) return false;
       if (!q) return true;
@@ -79,7 +116,7 @@ export function AdminClient({
         ]) > 0
       );
     });
-  }, [profiles, teamSearch, teamStatusFilter]);
+  }, [profilesList, teamSearch, teamStatusFilter]);
 
   async function handleSaveEdition(e: React.FormEvent) {
     e.preventDefault();
@@ -207,47 +244,60 @@ export function AdminClient({
       }
 
       if (templateMode === "create") {
-        const { error } = await supabase.from("templates_whatsapp").insert(payload);
+        const { data, error } = await supabase
+          .from("templates_whatsapp")
+          .insert(payload)
+          .select("*")
+          .single();
         if (error) {
           setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
           return;
         }
+        if (data) {
+          setFreshTemplates((prev) => ({ ...prev, [data.id]: data }));
+        }
         setFeedback({ type: "success", message: "Template criado com sucesso." });
       } else if (editingTemplate.id) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("templates_whatsapp")
           .update(payload)
-          .eq("id", editingTemplate.id);
+          .eq("id", editingTemplate.id)
+          .select("*")
+          .single();
         if (error) {
           setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
           return;
+        }
+        if (data) {
+          setFreshTemplates((prev) => ({ ...prev, [data.id]: data }));
         }
         setFeedback({ type: "success", message: "Template atualizado." });
       }
 
       setEditingTemplate(null);
-      router.refresh();
+      startTransition(() => router.refresh());
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleToggleTemplate(tpl: Tables<"templates_whatsapp">) {
-    setSubmitting(true);
     setFeedback(null);
-    try {
-      const { error } = await supabase
-        .from("templates_whatsapp")
-        .update({ ativo: !tpl.ativo })
-        .eq("id", tpl.id);
-      if (error) {
-        setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
-        return;
-      }
-      router.refresh();
-    } finally {
-      setSubmitting(false);
+    const nextAtivo = !tpl.ativo;
+    setFreshTemplates((prev) => ({
+      ...prev,
+      [tpl.id]: { ...tpl, ativo: nextAtivo },
+    }));
+    const { error } = await supabase
+      .from("templates_whatsapp")
+      .update({ ativo: nextAtivo })
+      .eq("id", tpl.id);
+    if (error) {
+      setFreshTemplates((prev) => ({ ...prev, [tpl.id]: tpl }));
+      setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
+      return;
     }
+    startTransition(() => router.refresh());
   }
 
   async function handleDeleteTemplate(tpl: Tables<"templates_whatsapp">) {
@@ -263,8 +313,9 @@ export function AdminClient({
         setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
         return;
       }
+      setFreshTemplates((prev) => ({ ...prev, [tpl.id]: null }));
       setFeedback({ type: "success", message: "Template removido." });
-      router.refresh();
+      startTransition(() => router.refresh());
     } finally {
       setSubmitting(false);
     }
@@ -282,25 +333,26 @@ export function AdminClient({
       return;
     }
 
-    setSubmitting(true);
     setFeedback(null);
-    try {
-      const { error } = await supabase
-        .from("profiles")
-        .update(patch)
-        .eq("id", profile.id);
-      if (error) {
-        setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
-        return;
-      }
-      setFeedback({
-        type: "success",
-        message: `Permissões de ${profile.nome} atualizadas.`,
-      });
-      router.refresh();
-    } finally {
-      setSubmitting(false);
+    setFreshProfiles((prev) => ({
+      ...prev,
+      [profile.id]: { ...profile, ...patch },
+    }));
+
+    const { error } = await supabase
+      .from("profiles")
+      .update(patch)
+      .eq("id", profile.id);
+    if (error) {
+      setFreshProfiles((prev) => ({ ...prev, [profile.id]: profile }));
+      setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
+      return;
     }
+    setFeedback({
+      type: "success",
+      message: `Permissões de ${profile.nome} atualizadas.`,
+    });
+    startTransition(() => router.refresh());
   }
 
   function renderTemplatePreview(mensagem: string) {
@@ -343,7 +395,7 @@ export function AdminClient({
           }`}
         >
           <MessageSquareText className="h-4 w-4 shrink-0" />
-          Templates WhatsApp ({templates.length})
+          Templates WhatsApp ({templatesList.length})
         </button>
         <button
           type="button"
@@ -353,7 +405,7 @@ export function AdminClient({
           }`}
         >
           <Users className="h-4 w-4 shrink-0" />
-          Equipe ({profiles.length})
+          Equipe ({profilesList.length})
         </button>
       </div>
 
@@ -503,7 +555,7 @@ export function AdminClient({
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {templates.map((tpl) => (
+            {templatesList.map((tpl) => (
               <article
                 key={tpl.id}
                 className="flex flex-col justify-between rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 space-y-4 shadow-[var(--shadow-card)] card-contrast"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Clock,
@@ -81,6 +81,13 @@ export function EsperaClient({
 }: EsperaClientProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
+
+  const [freshItems, setFreshItems] = useState<Record<string, WaitlistEntry>>({});
+  const [freshSaldo, setFreshSaldo] = useState<SaldoEstoqueResponse | null>(
+    null
+  );
+  const saldoAtual = freshSaldo ?? saldo;
 
   const [queueTab, setQueueTab] = useState<"brinquedo" | "cesta">("brinquedo");
   const [statusFilter, setStatusFilter] = useState<
@@ -101,13 +108,17 @@ export function EsperaClient({
   } | null>(null);
 
   const orderedItems = useMemo(() => {
-    return [...items].sort((a, b) => {
+    const merged =
+      Object.keys(freshItems).length === 0
+        ? items
+        : items.map((item) => freshItems[item.id] ?? item);
+    return [...merged].sort((a, b) => {
       const pa = a.prioridade === false ? 0 : 1;
       const pb = b.prioridade === false ? 0 : 1;
       if (pa !== pb) return pb - pa;
       return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
     });
-  }, [items]);
+  }, [items, freshItems]);
 
   const counts = useMemo(() => {
     const waitingCesta = orderedItems.filter(
@@ -162,11 +173,11 @@ export function EsperaClient({
         if (generoFilter !== "todos" && genero !== generoFilter) return false;
         if (
           onlyWithStock &&
-          getStockDisponivelForChild(saldo, faixa, genero).total <= 0
+          getStockDisponivelForChild(saldoAtual, faixa, genero).total <= 0
         ) {
           return false;
         }
-      } else if (onlyWithStock && (saldo?.cestas.disponivel ?? 0) <= 0) {
+      } else if (onlyWithStock && (saldoAtual?.cestas.disponivel ?? 0) <= 0) {
         return false;
       }
 
@@ -188,7 +199,7 @@ export function EsperaClient({
 
       return true;
     });
-  }, [orderedItems, queueTab, statusFilter, faixaFilter, generoFilter, onlyWithStock, saldo, search]);
+  }, [orderedItems, queueTab, statusFilter, faixaFilter, generoFilter, onlyWithStock, saldoAtual, search]);
 
   function childOrItemGender(item: WaitlistEntry) {
     return item.criancas?.genero ?? item.genero_esperado;
@@ -244,13 +255,28 @@ export function EsperaClient({
         }
       }
 
+      const { data: nextSaldo } = await supabase.rpc("get_saldo_estoque", {
+        p_edicao_id: edicaoId,
+      });
+      if (nextSaldo) {
+        setFreshSaldo(nextSaldo as unknown as SaldoEstoqueResponse);
+      }
+      const targetId = convertingItem.id;
+      setFreshItems((prev) => ({
+        ...prev,
+        [targetId]: {
+          ...convertingItem,
+          status: "convertida",
+          convertida_em: new Date().toISOString(),
+        },
+      }));
       setFeedback({
         type: "success",
         message: `Senha ${normalized} vinculada e removida da lista de espera!`,
       });
       setConvertingItem(null);
       setTicketInput("");
-      router.refresh();
+      startTransition(() => router.refresh());
     } finally {
       setSubmitting(false);
     }
@@ -272,9 +298,14 @@ export function EsperaClient({
         return;
       }
 
+      const targetId = cancelingItem.id;
+      setFreshItems((prev) => ({
+        ...prev,
+        [targetId]: { ...cancelingItem, status: "cancelada" },
+      }));
       setFeedback({ type: "success", message: "Item cancelado na lista de espera." });
       setCancelingItem(null);
-      router.refresh();
+      startTransition(() => router.refresh());
     } finally {
       setSubmitting(false);
     }
@@ -288,11 +319,11 @@ export function EsperaClient({
           <div className="flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-xs font-bold text-[var(--color-success)] tabular-nums">
               <Package className="h-3.5 w-3.5" />
-              {saldo?.cestas.disponivel ?? 0}
+              {saldoAtual?.cestas.disponivel ?? 0}
             </span>
             <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-xs font-bold text-[var(--color-primary)] tabular-nums">
               <Gift className="h-3.5 w-3.5" />
-              {saldo?.brinquedos_total.disponivel ?? 0}
+              {saldoAtual?.brinquedos_total.disponivel ?? 0}
             </span>
           </div>
         }
@@ -465,11 +496,11 @@ export function EsperaClient({
             const genero = child?.genero ?? item.genero_esperado;
             const stockMatch =
               item.tipo === "brinquedo"
-                ? getStockDisponivelForChild(saldo, faixa, genero)
+                ? getStockDisponivelForChild(saldoAtual, faixa, genero)
                 : {
-                    especifico: saldo?.cestas.disponivel ?? 0,
+                    especifico: saldoAtual?.cestas.disponivel ?? 0,
                     unissex: 0,
-                    total: saldo?.cestas.disponivel ?? 0,
+                    total: saldoAtual?.cestas.disponivel ?? 0,
                   };
 
             const validDigits = ben?.contato?.replace(/\D/g, "") ?? "";

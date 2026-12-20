@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertOctagon,
@@ -91,6 +91,7 @@ export function EntregaClient({
 }: EntregaClientProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [freshFamilies, setFreshFamilies] = useState<
@@ -209,7 +210,7 @@ export function EntregaClient({
         [beneficiarioId]: data as unknown as BeneficiarioEntrega,
       }));
     }
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   function handleTicketInputChange(raw: string) {

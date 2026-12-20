@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownUp, Boxes, Gift, Package, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -38,7 +38,28 @@ export function EstoqueClient({
   movBrinquedos,
 }: EstoqueClientProps) {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
+  const [, startTransition] = useTransition();
+
+  const [freshSaldo, setFreshSaldo] = useState<SaldoEstoqueResponse | null>(null);
+  const [addedCestas, setAddedCestas] = useState<Tables<"estoque_cestas">[]>([]);
+  const [addedBrinquedos, setAddedBrinquedos] = useState<
+    Tables<"estoque_brinquedos">[]
+  >([]);
+
+  const saldoAtual = freshSaldo ?? saldo;
+
+  const listaCestas = useMemo(() => {
+    const baseIds = new Set(movCestas.map((m) => m.id));
+    const extras = addedCestas.filter((m) => !baseIds.has(m.id));
+    return [...extras, ...movCestas];
+  }, [addedCestas, movCestas]);
+
+  const listaBrinquedos = useMemo(() => {
+    const baseIds = new Set(movBrinquedos.map((m) => m.id));
+    const extras = addedBrinquedos.filter((m) => !baseIds.has(m.id));
+    return [...extras, ...movBrinquedos];
+  }, [addedBrinquedos, movBrinquedos]);
 
   const [cestaTipo, setCestaTipo] = useState<"entrada" | "ajuste_saida">("entrada");
   const [cestaQtd, setCestaQtd] = useState("");
@@ -72,23 +93,37 @@ export function EstoqueClient({
     }
 
     setCestaLoading(true);
-    const { error } = await supabase.from("estoque_cestas").insert({
-      edicao_id: edicaoId,
-      tipo_movimento: cestaTipo,
-      quantidade: qtd,
-      origem: cestaOrigem.trim(),
-      created_by: userId,
-    });
-    setCestaLoading(false);
+    const { data, error } = await supabase
+      .from("estoque_cestas")
+      .insert({
+        edicao_id: edicaoId,
+        tipo_movimento: cestaTipo,
+        quantidade: qtd,
+        origem: cestaOrigem.trim(),
+        created_by: userId,
+      })
+      .select("*")
+      .single();
 
     if (error) {
+      setCestaLoading(false);
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    if (data) {
+      setAddedCestas((prev) => [data, ...prev]);
+    }
+    const { data: nextSaldo } = await supabase.rpc("get_saldo_estoque", {
+      p_edicao_id: edicaoId,
+    });
+    if (nextSaldo) {
+      setFreshSaldo(nextSaldo as unknown as SaldoEstoqueResponse);
+    }
+    setCestaLoading(false);
     setCestaQtd("");
     setCestaOrigem("");
     setFeedback({ type: "ok", msg: "Movimentação de cestas registrada!" });
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   async function handleAddBrinquedo(e: React.FormEvent) {
@@ -104,25 +139,39 @@ export function EstoqueClient({
     }
 
     setBrinqLoading(true);
-    const { error } = await supabase.from("estoque_brinquedos").insert({
-      edicao_id: edicaoId,
-      tipo_movimento: brinqTipo,
-      quantidade: qtd,
-      faixa_etaria: brinqFaixa,
-      genero: brinqGenero,
-      origem: brinqOrigem.trim(),
-      created_by: userId,
-    });
-    setBrinqLoading(false);
+    const { data, error } = await supabase
+      .from("estoque_brinquedos")
+      .insert({
+        edicao_id: edicaoId,
+        tipo_movimento: brinqTipo,
+        quantidade: qtd,
+        faixa_etaria: brinqFaixa,
+        genero: brinqGenero,
+        origem: brinqOrigem.trim(),
+        created_by: userId,
+      })
+      .select("*")
+      .single();
 
     if (error) {
+      setBrinqLoading(false);
       setFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
+    if (data) {
+      setAddedBrinquedos((prev) => [data, ...prev]);
+    }
+    const { data: nextSaldo } = await supabase.rpc("get_saldo_estoque", {
+      p_edicao_id: edicaoId,
+    });
+    if (nextSaldo) {
+      setFreshSaldo(nextSaldo as unknown as SaldoEstoqueResponse);
+    }
+    setBrinqLoading(false);
     setBrinqQtd("");
     setBrinqOrigem("");
     setFeedback({ type: "ok", msg: "Movimentação de brinquedos registrada!" });
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   return (
@@ -151,9 +200,9 @@ export function EstoqueClient({
               <p className="text-xs text-[var(--text-secondary)] tabular-nums">
                 Disponível:{" "}
                 <strong className="text-[var(--color-success)]">
-                  {saldo?.cestas.disponivel ?? 0}
+                  {saldoAtual?.cestas.disponivel ?? 0}
                 </strong>{" "}
-                ({saldo?.cestas.usadas ?? 0} usadas de {saldo?.cestas.arrecadado ?? 0})
+                ({saldoAtual?.cestas.usadas ?? 0} usadas de {saldoAtual?.cestas.arrecadado ?? 0})
               </p>
             </div>
           </div>
@@ -227,10 +276,10 @@ export function EstoqueClient({
               <p className="text-xs text-[var(--text-secondary)] tabular-nums">
                 Disponível:{" "}
                 <strong className="text-[var(--color-primary)]">
-                  {saldo?.brinquedos_total.disponivel ?? 0}
+                  {saldoAtual?.brinquedos_total.disponivel ?? 0}
                 </strong>{" "}
-                ({saldo?.brinquedos_total.usadas ?? 0} usados de{" "}
-                {saldo?.brinquedos_total.arrecadado ?? 0})
+                ({saldoAtual?.brinquedos_total.usadas ?? 0} usados de{" "}
+                {saldoAtual?.brinquedos_total.arrecadado ?? 0})
               </p>
             </div>
           </div>
@@ -355,7 +404,7 @@ export function EstoqueClient({
                     {faixa} anos
                   </td>
                   {GENEROS_ESTOQUE.map((gen) => {
-                    const item = saldo?.brinquedos_matriz.find(
+                    const item = saldoAtual?.brinquedos_matriz.find(
                       (b) => b.faixa_etaria === faixa && b.genero === gen
                     );
                     const disp = item?.disponivel ?? 0;
@@ -389,13 +438,13 @@ export function EstoqueClient({
             <ArrowDownUp className="h-4 w-4 text-[var(--color-success)]" />
             Últimos lançamentos — Cestas
           </h3>
-          {movCestas.length === 0 ? (
+          {listaCestas.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)]">
               Nenhuma movimentação registrada.
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-default)] text-sm">
-              {movCestas.map((m) => (
+              {listaCestas.map((m) => (
                 <li key={m.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold text-[var(--text-primary)]">{m.origem}</p>
@@ -418,13 +467,13 @@ export function EstoqueClient({
             <ArrowDownUp className="h-4 w-4 text-[var(--color-primary)]" />
             Últimos lançamentos — Brinquedos
           </h3>
-          {movBrinquedos.length === 0 ? (
+          {listaBrinquedos.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)]">
               Nenhuma movimentação registrada.
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-default)] text-sm">
-              {movBrinquedos.map((m) => (
+              {listaBrinquedos.map((m) => (
                 <li key={m.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold text-[var(--text-primary)]">
