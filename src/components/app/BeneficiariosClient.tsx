@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -50,6 +52,42 @@ import {
 import { ImportadorCsvModal } from "./ImportadorCsvModal";
 
 const PAGE_SIZE = 25;
+
+const CONTATO_FILTER_LABELS: Record<string, string> = {
+  enviadas_todas: "Mensagens enviadas (todas)",
+  confirmado: "Respondidas / Confirmadas",
+  sem_retorno: "Enviadas sem resposta",
+  contatadas: "Contatadas (WhatsApp ou presencial)",
+};
+
+const BENEFICIO_FILTER_LABELS: Record<string, string> = {
+  favoritas: "Favoritos",
+  pendencias: "Com pendências de validação",
+  qualquer_senha: "Senhas entregues (C ou B)",
+  com_senha: "Com senha de Cesta [C]",
+  com_brinquedo: "Com senha de Brinquedo [B]",
+  sem_senha: "Sem senha de Cesta",
+  espera: "Na lista de espera",
+  com_criancas: "Com crianças cadastradas",
+  atencao: "Requer atenção",
+};
+
+function ActiveFilterBadge({
+  label = "Ativo",
+  className,
+}: {
+  label?: string;
+  className: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-xs shrink-0 ${className}`}
+    >
+      <Check className="h-2.5 w-2.5 shrink-0" />
+      {label}
+    </span>
+  );
+}
 
 export function BeneficiariosClient({
   edicaoId,
@@ -281,6 +319,43 @@ export function BeneficiariosClient({
     setPage(1);
   }
 
+  function toggleBeneficioFilter(value: string) {
+    setFiltroBeneficio((prev) => (prev === value ? "todos" : value));
+    setFiltroContato("todos");
+    setPage(1);
+  }
+
+  function toggleContatoFilter(value: string) {
+    setFiltroContato((prev) => (prev === value ? "todos" : value));
+    setFiltroBeneficio("todos");
+    setPage(1);
+  }
+
+  const contatoChipLabel =
+    CONTATO_FILTER_LABELS[filtroContato] ??
+    STATUS_CONTATO_META[filtroContato as StatusContato]?.label ??
+    filtroContato;
+  const beneficioChipLabel =
+    BENEFICIO_FILTER_LABELS[filtroBeneficio] ?? filtroBeneficio;
+
+  const isEnviadasGroupActive =
+    filtroContato === "enviadas_todas" ||
+    filtroContato === "confirmado" ||
+    filtroContato === "sem_retorno" ||
+    filtroContato === "mensagem_enviada" ||
+    filtroContato === "sem_resposta";
+  const isEnviadasWarningActive =
+    filtroContato === "sem_retorno" || filtroContato === "sem_resposta";
+
+  const isSenhasGroupActive =
+    filtroBeneficio === "qualquer_senha" ||
+    filtroBeneficio === "com_senha" ||
+    filtroBeneficio === "com_brinquedo";
+
+  const inactiveCardStyle = hasActiveFilters
+    ? "border-[var(--border-default)] bg-[var(--bg-elevated)] opacity-75 hover:opacity-100 hover:border-[var(--border-strong)]"
+    : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]";
+
   async function handleReservarWhatsApp(b: BeneficiarioCompleto) {
     setFeedback(null);
     setLoadingId(b.id);
@@ -468,15 +543,21 @@ export function BeneficiariosClient({
         {/* 1. Total de Famílias */}
         <button
           type="button"
+          aria-pressed={!hasActiveFilters}
           onClick={clearFilters}
-          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${!hasActiveFilters
-              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl p-3.5 text-left transition-all cursor-pointer card-contrast flex flex-col justify-between ${!hasActiveFilters
+              ? "border-2 border-[var(--color-primary)] bg-[var(--color-primary-soft)] shadow-md ring-2 ring-white/85"
+              : `border ${inactiveCardStyle}`
             }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Total de Famílias
-          </p>
+          <div className="flex items-start justify-between gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] leading-tight">
+              Total de Famílias
+            </p>
+            {!hasActiveFilters && (
+              <ActiveFilterBadge className="bg-[var(--color-primary)]" />
+            )}
+          </div>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
             {indicators.total}
           </p>
@@ -485,20 +566,27 @@ export function BeneficiariosClient({
         {/* 2. Favoritos */}
         <button
           type="button"
-          onClick={() => {
-            setFiltroBeneficio("favoritas");
-            setFiltroContato("todos");
-            setPage(1);
-          }}
-          className={`sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${filtroBeneficio === "favoritas"
-              ? "border-amber-500 bg-[var(--color-warning-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
+          aria-pressed={filtroBeneficio === "favoritas"}
+          onClick={() => toggleBeneficioFilter("favoritas")}
+          title={
+            filtroBeneficio === "favoritas"
+              ? "Clique para remover o filtro Favoritos"
+              : "Filtrar famílias favoritas"
+          }
+          className={`sm:col-span-2 lg:col-span-2 rounded-2xl p-3.5 text-left transition-all cursor-pointer card-contrast flex flex-col justify-between ${filtroBeneficio === "favoritas"
+              ? "border-2 border-amber-500 bg-[var(--color-warning-soft)] shadow-md ring-2 ring-amber-300/60"
+              : `border ${inactiveCardStyle}`
             }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
-            <Star className="h-3 w-3 text-amber-500 fill-amber-500 shrink-0" />
-            Favoritos
-          </p>
+          <div className="flex items-start justify-between gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1 leading-tight">
+              <Star className="h-3 w-3 text-amber-500 fill-amber-500 shrink-0" />
+              Favoritos
+            </p>
+            {filtroBeneficio === "favoritas" && (
+              <ActiveFilterBadge className="bg-amber-700" />
+            )}
+          </div>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
             {indicators.favoritos}
           </p>
@@ -507,20 +595,27 @@ export function BeneficiariosClient({
         {/* 3. Contato Presencial */}
         <button
           type="button"
-          onClick={() => {
-            setFiltroContato("contato_presencial");
-            setFiltroBeneficio("todos");
-            setPage(1);
-          }}
-          className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-2xl border p-3.5 text-left transition cursor-pointer card-contrast flex flex-col justify-between ${filtroContato === "contato_presencial"
-              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
+          aria-pressed={filtroContato === "contato_presencial"}
+          onClick={() => toggleContatoFilter("contato_presencial")}
+          title={
+            filtroContato === "contato_presencial"
+              ? "Clique para remover o filtro Contato Presencial"
+              : "Filtrar famílias com contato presencial"
+          }
+          className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-2xl p-3.5 text-left transition-all cursor-pointer card-contrast flex flex-col justify-between ${filtroContato === "contato_presencial"
+              ? "border-2 border-[var(--color-primary)] bg-[var(--color-primary-soft)] shadow-md ring-2 ring-white/85"
+              : `border ${inactiveCardStyle}`
             }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1">
-            <UserCheck className="h-3 w-3 text-[var(--color-primary)] shrink-0" />
-            Contato Presencial
-          </p>
+          <div className="flex items-start justify-between gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1 leading-tight">
+              <UserCheck className="h-3 w-3 text-[var(--color-primary)] shrink-0" />
+              Contato Presencial
+            </p>
+            {filtroContato === "contato_presencial" && (
+              <ActiveFilterBadge className="bg-[var(--color-primary)]" />
+            )}
+          </div>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
             {indicators.presencial}
           </p>
@@ -528,28 +623,49 @@ export function BeneficiariosClient({
 
         {/* 4. Mensagens Enviadas (Respondidas / Sem resposta) */}
         <div
-          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${filtroContato === "enviadas_todas" ||
-              filtroContato === "confirmado" ||
-              filtroContato === "sem_retorno" ||
-              filtroContato === "mensagem_enviada" ||
-              filtroContato === "sem_resposta"
-              ? "border-[var(--color-success)]/60 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-success)]/30"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl p-3.5 transition-all card-contrast flex flex-col justify-between ${isEnviadasGroupActive
+              ? isEnviadasWarningActive
+                ? "border-2 border-amber-600 bg-[var(--color-warning-soft)] shadow-md ring-2 ring-amber-400/50"
+                : "border-2 border-[var(--color-success)] bg-emerald-50 dark:bg-emerald-950/35 shadow-md ring-2 ring-[var(--color-success)]/35"
+              : `border ${inactiveCardStyle}`
             }`}
         >
           <button
             type="button"
-            onClick={() => {
-              setFiltroContato("enviadas_todas");
-              setFiltroBeneficio("todos");
-              setPage(1);
-            }}
-            className="w-full text-left cursor-pointer group"
+            aria-pressed={filtroContato === "enviadas_todas"}
+            onClick={() => toggleContatoFilter("enviadas_todas")}
+            title={
+              filtroContato === "enviadas_todas"
+                ? "Clique para limpar filtro de mensagens enviadas"
+                : "Filtrar todas as famílias com mensagem enviada"
+            }
+            className={`w-full text-left cursor-pointer group rounded-xl p-1.5 -m-1.5 mb-0.5 transition ${filtroContato === "enviadas_todas"
+                ? "bg-[var(--color-success)]/12 border border-[var(--color-success)]/45"
+                : "hover:bg-[var(--bg-secondary)]/80 border border-transparent"
+              }`}
           >
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition inline-flex items-center gap-1">
-              <MessageCircle className="h-3 w-3 text-[var(--color-success)] shrink-0" />
-              Mensagens Enviadas
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition inline-flex items-center gap-1 leading-tight">
+                <MessageCircle className="h-3 w-3 text-[var(--color-success)] shrink-0" />
+                Mensagens Enviadas
+              </p>
+              {isEnviadasGroupActive && (
+                <ActiveFilterBadge
+                  label={
+                    filtroContato === "confirmado"
+                      ? "Respondidas"
+                      : isEnviadasWarningActive
+                        ? "Sem resp."
+                        : "Filtrando"
+                  }
+                  className={
+                    isEnviadasWarningActive
+                      ? "bg-amber-700"
+                      : "bg-[var(--color-success)]"
+                  }
+                />
+              )}
+            </div>
             <p className="mt-0.5 font-display text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
               {indicators.enviadasTotal}
             </p>
@@ -558,33 +674,37 @@ export function BeneficiariosClient({
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setFiltroContato("confirmado");
-                setFiltroBeneficio("todos");
-                setPage(1);
-              }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroContato === "confirmado"
-                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+              aria-pressed={filtroContato === "confirmado"}
+              onClick={() => toggleContatoFilter("confirmado")}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition-all cursor-pointer ${filtroContato === "confirmado"
+                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white shadow-sm ring-2 ring-[var(--color-success)]/40 ring-offset-1"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
                 }`}
             >
-              <span className="truncate">Respondidas</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                {filtroContato === "confirmado" && (
+                  <Check className="h-3 w-3 shrink-0" />
+                )}
+                <span className="truncate">Respondidas</span>
+              </span>
               <span className="tabular-nums font-extrabold">{indicators.respondidas}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setFiltroContato("sem_retorno");
-                setFiltroBeneficio("todos");
-                setPage(1);
-              }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroContato === "sem_retorno"
-                  ? "border-amber-600 bg-amber-600 text-white"
+              aria-pressed={filtroContato === "sem_retorno"}
+              onClick={() => toggleContatoFilter("sem_retorno")}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition-all cursor-pointer ${filtroContato === "sem_retorno"
+                  ? "border-amber-700 bg-amber-700 text-white shadow-sm ring-2 ring-amber-500/40 ring-offset-1"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] hover:border-amber-500/50"
                 }`}
             >
-              <span className="truncate">Sem resp.</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                {filtroContato === "sem_retorno" && (
+                  <Check className="h-3 w-3 shrink-0" />
+                )}
+                <span className="truncate">Sem resp.</span>
+              </span>
               <span className="tabular-nums font-extrabold">{indicators.semResposta}</span>
             </button>
           </div>
@@ -592,25 +712,48 @@ export function BeneficiariosClient({
 
         {/* 5. Senhas Entregues (Cestas / Brinquedos) */}
         <div
-          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl border p-3.5 transition card-contrast flex flex-col justify-between ${filtroBeneficio === "qualquer_senha" ||
-              filtroBeneficio === "com_senha" ||
-              filtroBeneficio === "com_brinquedo"
-              ? "border-[var(--color-primary)]/70 bg-[var(--bg-elevated)] ring-1 ring-[var(--color-primary)]/30"
-              : "border-[var(--border-default)] bg-[var(--bg-elevated)]"
+          className={`col-span-2 sm:col-span-3 lg:col-span-3 rounded-2xl p-3.5 transition-all card-contrast flex flex-col justify-between ${isSenhasGroupActive
+              ? filtroBeneficio === "com_senha"
+                ? "border-2 border-[var(--color-success)] bg-emerald-50 dark:bg-emerald-950/35 shadow-md ring-2 ring-[var(--color-success)]/35"
+                : "border-2 border-[var(--color-primary)] bg-[var(--color-primary-soft)] shadow-md ring-2 ring-white/85"
+              : `border ${inactiveCardStyle}`
             }`}
         >
           <button
             type="button"
-            onClick={() => {
-              setFiltroBeneficio("qualquer_senha");
-              setFiltroContato("todos");
-              setPage(1);
-            }}
-            className="w-full text-left cursor-pointer group"
+            aria-pressed={filtroBeneficio === "qualquer_senha"}
+            onClick={() => toggleBeneficioFilter("qualquer_senha")}
+            title={
+              filtroBeneficio === "qualquer_senha"
+                ? "Clique para limpar filtro de senhas entregues"
+                : "Filtrar famílias com alguma senha vinculada"
+            }
+            className={`w-full text-left cursor-pointer group rounded-xl p-1.5 -m-1.5 mb-0.5 transition ${filtroBeneficio === "qualquer_senha"
+                ? "bg-[var(--color-primary)]/12 border border-[var(--color-primary)]/35"
+                : "hover:bg-[var(--bg-secondary)]/80 border border-transparent"
+              }`}
           >
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition">
-              Senhas Entregues
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition leading-tight">
+                Senhas Entregues
+              </p>
+              {isSenhasGroupActive && (
+                <ActiveFilterBadge
+                  label={
+                    filtroBeneficio === "com_senha"
+                      ? "Cestas"
+                      : filtroBeneficio === "com_brinquedo"
+                        ? "Brinq."
+                        : "Filtrando"
+                  }
+                  className={
+                    filtroBeneficio === "com_senha"
+                      ? "bg-[var(--color-success)]"
+                      : "bg-[var(--color-primary)]"
+                  }
+                />
+              )}
+            </div>
             <p className="mt-0.5 font-display text-2xl font-extrabold text-[var(--color-primary)] tabular-nums">
               {indicators.senhasTotal}
             </p>
@@ -619,33 +762,37 @@ export function BeneficiariosClient({
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setFiltroBeneficio("com_senha");
-                setFiltroContato("todos");
-                setPage(1);
-              }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroBeneficio === "com_senha"
-                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+              aria-pressed={filtroBeneficio === "com_senha"}
+              onClick={() => toggleBeneficioFilter("com_senha")}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition-all cursor-pointer ${filtroBeneficio === "com_senha"
+                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white shadow-sm ring-2 ring-[var(--color-success)]/40 ring-offset-1"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-success)] hover:border-[var(--color-success)]/50"
                 }`}
             >
-              <span className="truncate">Cestas</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                {filtroBeneficio === "com_senha" && (
+                  <Check className="h-3 w-3 shrink-0" />
+                )}
+                <span className="truncate">Cestas</span>
+              </span>
               <span className="tabular-nums font-extrabold">{indicators.senhasCesta}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setFiltroBeneficio("com_brinquedo");
-                setFiltroContato("todos");
-                setPage(1);
-              }}
-              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition cursor-pointer ${filtroBeneficio === "com_brinquedo"
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+              aria-pressed={filtroBeneficio === "com_brinquedo"}
+              onClick={() => toggleBeneficioFilter("com_brinquedo")}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-xl px-2 py-1 text-[11px] font-bold flex items-center justify-between gap-1 border transition-all cursor-pointer ${filtroBeneficio === "com_brinquedo"
+                  ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-sm ring-2 ring-[var(--color-primary)]/40 ring-offset-1"
                   : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]/50"
                 }`}
             >
-              <span className="truncate">Brinq.</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                {filtroBeneficio === "com_brinquedo" && (
+                  <Check className="h-3 w-3 shrink-0" />
+                )}
+                <span className="truncate">Brinq.</span>
+              </span>
               <span className="tabular-nums font-extrabold">{indicators.senhasBrinq}</span>
             </button>
           </div>
@@ -750,6 +897,81 @@ export function BeneficiariosClient({
           </div>
         </div>
 
+        {hasActiveFilters && (
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)]/60 px-3 py-2 text-xs"
+          >
+            <span className="font-extrabold uppercase tracking-wider text-[10px] text-[var(--color-primary)]">
+              Filtro ativo:
+            </span>
+            {busca.trim() !== "" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBusca("");
+                  setPage(1);
+                }}
+                className="min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1.5 rounded-full border border-[var(--color-primary)]/35 bg-[var(--bg-elevated)] px-3 py-1 font-bold text-[var(--text-primary)] hover:border-[var(--color-primary)] cursor-pointer"
+              >
+                <span>Busca: &ldquo;{busca.trim()}&rdquo;</span>
+                <X className="h-3.5 w-3.5 text-[var(--color-primary)]" />
+              </button>
+            )}
+            {filtroContato !== "todos" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroContato("todos");
+                  setPage(1);
+                }}
+                className={`min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-bold text-white shadow-xs cursor-pointer ${isEnviadasWarningActive
+                    ? "bg-amber-700 hover:bg-amber-800"
+                    : isEnviadasGroupActive
+                      ? "bg-[var(--color-success)] hover:opacity-90"
+                      : "bg-[var(--color-primary)] hover:opacity-90"
+                  }`}
+              >
+                <span>Contato: {contatoChipLabel}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {filtroBeneficio !== "todos" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroBeneficio("todos");
+                  setPage(1);
+                }}
+                className={`min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-bold text-white shadow-xs cursor-pointer ${filtroBeneficio === "favoritas"
+                    ? "bg-amber-700 hover:bg-amber-800"
+                    : filtroBeneficio === "com_senha"
+                      ? "bg-[var(--color-success)] hover:opacity-90"
+                      : "bg-[var(--color-primary)] hover:opacity-90"
+                  }`}
+              >
+                <span>Filtro: {beneficioChipLabel}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {filtroRegiao !== "todas" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroRegiao("todas");
+                  setPage(1);
+                }}
+                className="min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1 font-bold text-[var(--text-primary)] hover:border-[var(--color-primary)] cursor-pointer"
+              >
+                <span>
+                  Região: {filtroRegiao === "sem_regiao" ? "Sem região" : filtroRegiao}
+                </span>
+                <X className="h-3.5 w-3.5 text-[var(--color-primary)]" />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--text-secondary)]">
           <span className="tabular-nums font-semibold">
             {filtrados.length === 0
@@ -764,7 +986,7 @@ export function BeneficiariosClient({
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 font-bold text-[var(--color-primary)] hover:underline cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-full border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)] px-3 py-1 font-bold text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white transition cursor-pointer"
             >
               <FilterX className="h-3.5 w-3.5" />
               Limpar filtros
