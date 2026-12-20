@@ -22,7 +22,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const [{ profile, activeEdition }, params] = await Promise.all([
+  const [{ activeEdition }, params] = await Promise.all([
     requireActiveUser(),
     searchParams,
   ]);
@@ -219,7 +219,6 @@ export default async function DashboardPage({
   return (
     <DashboardAnalyticsClient
       data={data}
-      isAdmin={profile.role === "admin"}
       accessDenied={params.error === "acesso_negado"}
     />
   );

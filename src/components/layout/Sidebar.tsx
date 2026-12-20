@@ -46,7 +46,6 @@ const NAV_ITEMS: SidebarItem[] = [
     href: "/app/entrega",
     icon: QrCode,
     color: "#1C9C82",
-    adminOnly: true,
   },
   {
     name: "Lista de Espera",

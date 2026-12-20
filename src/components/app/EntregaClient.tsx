@@ -286,6 +286,7 @@ export function EntregaClient({
   }
 
   function toggleTicketSelection(ticketId: string) {
+    if (!isAdmin) return;
     setSelectedTicketIds((prev) =>
       prev.includes(ticketId)
         ? prev.filter((id) => id !== ticketId)
@@ -294,7 +295,7 @@ export function EntregaClient({
   }
 
   async function handleConfirmDelivery() {
-    if (!activeFamily || selectedTicketIds.length === 0) return;
+    if (!isAdmin || !activeFamily || selectedTicketIds.length === 0) return;
     if (mode === "perdida" && !observacao.trim()) {
       setFeedback({
         type: "error",
@@ -340,7 +341,7 @@ export function EntregaClient({
 
   async function handleCancelTicket(e: React.FormEvent) {
     e.preventDefault();
-    if (!cancelingTicket || !activeFamily || !cancelReason.trim()) return;
+    if (!isAdmin || !cancelingTicket || !activeFamily || !cancelReason.trim()) return;
 
     setSubmitting(true);
     setFeedback(null);
@@ -453,7 +454,11 @@ export function EntregaClient({
   return (
     <div className="space-y-5">
       <TopbarSlot
-        subtitle={`${edicaoTitulo} • Conferência anti-duplicidade na portaria`}
+        subtitle={
+          isAdmin
+            ? `${edicaoTitulo} • Conferência anti-duplicidade na portaria`
+            : `${edicaoTitulo} • Modo consulta (entrega exclusiva para Administradores)`
+        }
         actions={
           <div className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2">
             <span className="inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-1.5 text-xs font-bold text-[var(--color-success)] tabular-nums">
@@ -477,6 +482,14 @@ export function EntregaClient({
           onClose={() => setFeedback(null)}
         >
           {feedback.message}
+        </Alert>
+      )}
+
+      {!isAdmin && (
+        <Alert variant="info" title="Modo Somente Consulta">
+          Você pode consultar o andamento de senhas e visualizar os logs de movimentações
+          recentes abaixo. A confirmação de entregas e cancelamento de senhas são
+          exclusivos de Administradores.
         </Alert>
       )}
 
@@ -531,7 +544,9 @@ export function EntregaClient({
           </div>
 
           <span className="px-1 sm:px-2 text-[11px] sm:text-xs text-[var(--text-muted)]">
-            {mode === "senha"
+            {!isAdmin
+              ? "Consulta de senha C / B (somente leitura)"
+              : mode === "senha"
               ? "Bipar ou digitar código físico C / B"
               : "Busca manual por nome com documento"}
           </span>
@@ -768,7 +783,7 @@ export function EntregaClient({
                     </Button>
                   )}
 
-                  {pendingTickets.length > 0 && (
+                  {isAdmin && pendingTickets.length > 0 && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -870,37 +885,39 @@ export function EntregaClient({
                       className="flex flex-col gap-2 sm:flex-row sm:items-center"
                     >
                       <div className="flex flex-1 items-center gap-2.5">
-                        <button
-                          type="button"
-                          disabled={!isPending}
-                          onClick={() => isPending && toggleTicketSelection(ticket.id)}
-                          aria-label={
-                            isPending
-                              ? `Selecionar senha ${ticket.numero_senha}`
-                              : `Senha ${ticket.numero_senha}`
-                          }
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                            isPending
-                              ? isChecked
-                                ? "border-[var(--color-success)] bg-[var(--color-success)] text-white cursor-pointer"
-                                : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer hover:bg-[var(--bg-secondary)]"
-                              : isDelivered
-                              ? "border-[var(--color-success)]/30 bg-[var(--color-success-soft)] text-[var(--color-success)] cursor-default"
-                              : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-danger)] cursor-default"
-                          }`}
-                        >
-                          {isPending ? (
-                            isChecked ? (
-                              <CheckSquare className="h-5 w-5" />
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={!isPending}
+                            onClick={() => isPending && toggleTicketSelection(ticket.id)}
+                            aria-label={
+                              isPending
+                                ? `Selecionar senha ${ticket.numero_senha}`
+                                : `Senha ${ticket.numero_senha}`
+                            }
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                              isPending
+                                ? isChecked
+                                  ? "border-[var(--color-success)] bg-[var(--color-success)] text-white cursor-pointer"
+                                  : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer hover:bg-[var(--bg-secondary)]"
+                                : isDelivered
+                                ? "border-[var(--color-success)]/30 bg-[var(--color-success-soft)] text-[var(--color-success)] cursor-default"
+                                : "border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--color-danger)] cursor-default"
+                            }`}
+                          >
+                            {isPending ? (
+                              isChecked ? (
+                                <CheckSquare className="h-5 w-5" />
+                              ) : (
+                                <Square className="h-5 w-5" />
+                              )
+                            ) : isDelivered ? (
+                              <CheckCircle2 className="h-5 w-5" />
                             ) : (
-                              <Square className="h-5 w-5" />
-                            )
-                          ) : isDelivered ? (
-                            <CheckCircle2 className="h-5 w-5" />
-                          ) : (
-                            <XCircle className="h-5 w-5" />
-                          )}
-                        </button>
+                              <XCircle className="h-5 w-5" />
+                            )}
+                          </button>
+                        )}
 
                         <div className="flex-1 min-w-0">
                           <TicketStub
@@ -915,9 +932,9 @@ export function EntregaClient({
                                 : `Brinquedo • ${child?.nome ?? "Criança"}`
                             }
                             meta={caixaInfo ?? entregueMeta}
-                            highlight={isHighlighted || isChecked}
+                            highlight={isHighlighted || (isAdmin && isChecked)}
                             onClick={
-                              isPending
+                              isAdmin && isPending
                                 ? () => toggleTicketSelection(ticket.id)
                                 : undefined
                             }
@@ -943,7 +960,7 @@ export function EntregaClient({
                 })}
               </div>
 
-              {pendingTickets.length > 0 && (
+              {isAdmin && pendingTickets.length > 0 && (
                 <div className="sticky bottom-3 z-20 space-y-3 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)]/95 p-4 shadow-lg backdrop-blur-sm card-contrast">
                   <div>
                     <FieldLabel htmlFor="delivery-obs">

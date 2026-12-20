@@ -564,8 +564,8 @@ export function AdminClient({
                   <strong>Ativar</strong> abaixo.
                 </p>
                 <p className="text-[var(--text-secondary)]">
-                  <strong>Voluntário:</strong> visualiza dados, edita famílias/crianças, faz
-                  contato no WhatsApp e inclui na Lista de Espera.{" "}
+                  <strong>Voluntário:</strong> visualiza dados e logs de entregas, edita
+                  famílias/crianças, faz contato no WhatsApp e inclui na Lista de Espera.{" "}
                   <strong>Admin:</strong> acesso total (vincula/converte senhas C e B, confirma
                   entregas, estoque e configurações).
                 </p>

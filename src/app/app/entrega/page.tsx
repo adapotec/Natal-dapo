@@ -1,4 +1,4 @@
-import { requireAdminUser } from "@/lib/supabase/auth";
+import { requireActiveUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   EntregaClient,
@@ -8,7 +8,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function EntregaPage() {
-  const { profile, activeEdition } = await requireAdminUser();
+  const { profile, activeEdition } = await requireActiveUser();
 
   if (!activeEdition) {
     return (

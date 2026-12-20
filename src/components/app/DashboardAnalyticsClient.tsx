@@ -113,11 +113,9 @@ const TONE_COLOR: Record<FunnelItem["tone"], string> = {
 
 export function DashboardAnalyticsClient({
   data,
-  isAdmin = false,
   accessDenied = false,
 }: {
   data: DashboardData;
-  isAdmin?: boolean;
   accessDenied?: boolean;
 }) {
   const [dismissAccessAlert, setDismissAccessAlert] = useState(false);
@@ -162,7 +160,7 @@ export function DashboardAnalyticsClient({
       <TopbarSlot
         subtitle="Indicadores gerais do Projeto"
         actions={
-          <div className={isAdmin ? "grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2" : "flex w-full sm:w-auto items-center"}>
+          <div className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2">
             <Link
               href="/app/beneficiarios"
               aria-label="Abrir lista unificada de famílias e contato"
@@ -171,16 +169,14 @@ export function DashboardAnalyticsClient({
               <Users className="h-3.5 w-3.5 shrink-0" />
               <span>Famílias</span>
             </Link>
-            {isAdmin && (
-              <Link
-                href="/app/entrega"
-                aria-label="Ir para Entrega de cestas"
-                className={buttonClasses("primary", "sm")}
-              >
-                <QrCode className="h-3.5 w-3.5 shrink-0" />
-                <span>Entrega de cestas</span>
-              </Link>
-            )}
+            <Link
+              href="/app/entrega"
+              aria-label="Ir para Entrega de cestas"
+              className={buttonClasses("primary", "sm")}
+            >
+              <QrCode className="h-3.5 w-3.5 shrink-0" />
+              <span>Entrega de cestas</span>
+            </Link>
           </div>
         }
       />
@@ -191,10 +187,10 @@ export function DashboardAnalyticsClient({
           title="Acesso restrito a Administradores"
           onClose={() => setDismissAccessAlert(true)}
         >
-          Seu perfil de Voluntário permite consultar dados, editar cadastros de famílias e
-          crianças, realizar chamamento e incluir na Lista de Espera. Confirmação de
-          entregas, vinculação de senhas, estoque e configurações são exclusivos de
-          Administradores.
+          Seu perfil de Voluntário permite consultar dados e logs de entregas, editar
+          cadastros de famílias e crianças, realizar chamamento e incluir na Lista de
+          Espera. Confirmação de entregas, vinculação de senhas, estoque e configurações
+          são exclusivos de Administradores.
         </Alert>
       )}
 
