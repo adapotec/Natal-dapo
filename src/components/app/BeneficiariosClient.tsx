@@ -29,10 +29,12 @@ import {
   type StatusContato,
 } from "@/lib/domain/constants";
 import {
+  buildBeneficiarioWhatsAppMessage,
   buildWhatsAppUrl,
   calcularPendenciasCadastro,
   correspondeBuscaTexto,
   formatarTelefoneBR,
+  isAwaitingWhatsAppConfirmation,
   normalizarTextoBusca,
   sanitizarCampoTelefone,
   traduzirErroRpc,
@@ -1476,11 +1478,23 @@ export function BeneficiariosClient({
                       <a
                         href={buildWhatsAppUrl(
                           b.contato!,
-                          `Olá, ${b.nome_responsavel.split(" ")[0]}! Contato da equipe Natal Solidário Àdapo.`
+                          buildBeneficiarioWhatsAppMessage(
+                            b.nome_responsavel,
+                            b.status_contato
+                          )
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={`Abrir conversa no WhatsApp com ${b.nome_responsavel}`}
+                        title={
+                          isAwaitingWhatsAppConfirmation(b.status_contato)
+                            ? "Enviar aviso de prazo até as 20h no WhatsApp"
+                            : `Abrir conversa no WhatsApp com ${b.nome_responsavel}`
+                        }
+                        aria-label={
+                          isAwaitingWhatsAppConfirmation(b.status_contato)
+                            ? `Enviar aviso de prazo até as 20h no WhatsApp para ${b.nome_responsavel}`
+                            : `Abrir conversa no WhatsApp com ${b.nome_responsavel}`
+                        }
                         className={buttonClasses("secondary", "sm")}
                       >
                         <ExternalLink className="h-3.5 w-3.5 text-[var(--color-success)]" />

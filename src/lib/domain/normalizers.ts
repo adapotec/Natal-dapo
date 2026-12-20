@@ -195,6 +195,42 @@ export function buildWhatsAppUrl(digits: string, message: string): string {
   return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;
 }
 
+const AWAITING_CONFIRMATION_STATUSES = new Set([
+  "mensagem_enviada",
+  "sem_resposta",
+]);
+
+/**
+ * Checks whether a beneficiary has an outreach message sent without confirmation yet.
+ */
+export function isAwaitingWhatsAppConfirmation(statusContato: string): boolean {
+  return AWAITING_CONFIRMATION_STATUSES.has(statusContato);
+}
+
+/**
+ * Builds the contextual WhatsApp message for the beneficiary list button based on status.
+ */
+export function buildBeneficiarioWhatsAppMessage(
+  nomeResponsavel: string,
+  statusContato: string
+): string {
+  const trimmed = nomeResponsavel.trim();
+  const firstName =
+    trimmed && !trimmed.startsWith("[") ? trimmed.split(/\s+/)[0] : "";
+  const greeting = firstName ? `Olá, ${firstName}!` : "Olá!";
+
+  if (isAwaitingWhatsAppConfirmation(statusContato)) {
+    return (
+      `${greeting} Aqui é da equipe do Natal Solidário Àdapo.\n\n` +
+      `Ainda não recebemos sua confirmação na mensagem anterior. ` +
+      `Aguardamos uma resposta até as 20h; se não houver retorno, ` +
+      `infelizmente teremos que passar a oportunidade para outra pessoa.`
+    );
+  }
+
+  return `${greeting} Contato da equipe Natal Solidário Àdapo.`;
+}
+
 export function traduzirErroRpc(errorMsg: string | undefined): string {
   if (!errorMsg) return "Ocorreu um erro inesperado na operação.";
   if (errorMsg.includes("ESTOQUE_CESTA_ESGOTADO")) {
