@@ -32,7 +32,9 @@ import {
 import {
   buildWhatsAppUrl,
   calcularPendenciasCadastro,
+  correspondeBuscaTexto,
   formatarTelefoneBR,
+  normalizarTextoBusca,
   sanitizarCampoTelefone,
   traduzirErroRpc,
 } from "@/lib/domain/normalizers";
@@ -150,15 +152,7 @@ export function BeneficiariosClient({
 
   const existingNames = useMemo(
     () =>
-      new Set(
-        beneficiarios.map((b) =>
-          b.nome_responsavel
-            .normalize("NFKD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase()
-            .trim()
-        )
-      ),
+      new Set(beneficiarios.map((b) => normalizarTextoBusca(b.nome_responsavel))),
     [beneficiarios]
   );
 
@@ -225,22 +219,24 @@ export function BeneficiariosClient({
   }, [beneficiarios]);
 
   const filtrados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return beneficiarios.filter((b) => {
+    const q = busca.trim();
+    const matched: Array<{ item: BeneficiarioCompleto; score: number }> = [];
+
+    for (const b of beneficiarios) {
       if (filtroContato === "enviadas_todas") {
         if (
           b.status_contato !== "mensagem_enviada" &&
           b.status_contato !== "confirmado" &&
           b.status_contato !== "sem_resposta"
         ) {
-          return false;
+          continue;
         }
       } else if (filtroContato === "sem_retorno") {
         if (
           b.status_contato !== "mensagem_enviada" &&
           b.status_contato !== "sem_resposta"
         ) {
-          return false;
+          continue;
         }
       } else if (filtroContato === "contatadas") {
         if (
@@ -248,10 +244,10 @@ export function BeneficiariosClient({
           b.status_contato !== "confirmado" &&
           b.status_contato !== "contato_presencial"
         ) {
-          return false;
+          continue;
         }
       } else if (filtroContato !== "todos" && b.status_contato !== filtroContato) {
-        return false;
+        continue;
       }
 
       const activeCesta = b.senhas.some(
@@ -263,40 +259,60 @@ export function BeneficiariosClient({
       const activeAnyTicket = activeCesta || activeBrinquedo;
       const hasEspera = b.lista_espera.some((e) => e.status === "aguardando");
 
-      if (filtroBeneficio === "favoritas" && !b.favorito) return false;
-      if (filtroBeneficio === "pendencias" && !b.pendencias_validacao) return false;
-      if (filtroBeneficio === "qualquer_senha" && !activeAnyTicket) return false;
-      if (filtroBeneficio === "com_senha" && !activeCesta) return false;
-      if (filtroBeneficio === "com_brinquedo" && !activeBrinquedo) return false;
-      if (filtroBeneficio === "sem_senha" && activeCesta) return false;
-      if (filtroBeneficio === "espera" && !hasEspera) return false;
-      if (filtroBeneficio === "com_criancas" && b.criancas.length === 0) return false;
+      if (filtroBeneficio === "favoritas" && !b.favorito) continue;
+      if (filtroBeneficio === "pendencias" && !b.pendencias_validacao) continue;
+      if (filtroBeneficio === "qualquer_senha" && !activeAnyTicket) continue;
+      if (filtroBeneficio === "com_senha" && !activeCesta) continue;
+      if (filtroBeneficio === "com_brinquedo" && !activeBrinquedo) continue;
+      if (filtroBeneficio === "sem_senha" && activeCesta) continue;
+      if (filtroBeneficio === "espera" && !hasEspera) continue;
+      if (filtroBeneficio === "com_criancas" && b.criancas.length === 0) continue;
       if (filtroBeneficio === "atencao" && !b.pendencias_validacao && !hasEspera) {
-        return false;
+        continue;
       }
 
-      if (filtroRegiao === "sem_regiao" && b.regiao) return false;
+      if (filtroRegiao === "sem_regiao" && b.regiao) continue;
       if (
         filtroRegiao !== "todas" &&
         filtroRegiao !== "sem_regiao" &&
         b.regiao !== filtroRegiao
       ) {
-        return false;
+        continue;
       }
 
-      if (!q) return true;
-      return (
-        b.nome_responsavel.toLowerCase().includes(q) ||
-        (b.nome_conjuge?.toLowerCase().includes(q) ?? false) ||
-        (b.endereco?.toLowerCase().includes(q) ?? false) ||
-        (b.regiao?.toLowerCase().includes(q) ?? false) ||
-        (b.contato?.includes(q) ?? false) ||
-        (b.referencia_contato?.toLowerCase().includes(q) ?? false) ||
-        (b.codigo_legado?.toLowerCase().includes(q) ?? false) ||
-        b.senhas.some((s) => s.numero_senha.toLowerCase().includes(q)) ||
-        b.criancas.some((c) => c.nome.toLowerCase().includes(q))
+      if (!q) {
+        matched.push({ item: b, score: 1 });
+        continue;
+      }
+
+      const score = correspondeBuscaTexto(
+        q,
+        [
+          b.nome_responsavel,
+          b.nome_conjuge,
+          ...b.criancas.map((c) => c.nome),
+          b.endereco,
+          b.regiao,
+          b.referencia_contato,
+          b.codigo_legado,
+          ...b.senhas.map((s) => s.numero_senha),
+        ],
+        [b.contato, b.contato_secundario]
       );
-    });
+      if (score > 0) {
+        matched.push({ item: b, score });
+      }
+    }
+
+    if (q) {
+      matched.sort(
+        (a, b) =>
+          b.score - a.score ||
+          a.item.nome_responsavel.localeCompare(b.item.nome_responsavel, "pt-BR")
+      );
+    }
+
+    return matched.map((m) => m.item);
   }, [beneficiarios, busca, filtroContato, filtroBeneficio, filtroRegiao]);
 
   const totalPages = Math.max(1, Math.ceil(filtrados.length / PAGE_SIZE));

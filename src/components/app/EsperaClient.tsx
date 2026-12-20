@@ -21,6 +21,7 @@ import {
 import {
   buildWhatsAppUrl,
   calcularFaixaEtaria,
+  correspondeBuscaTexto,
   formatarTelefoneBR,
   normalizarNumeroSenha,
   traduzirErroRpc,
@@ -146,7 +147,7 @@ export function EsperaClient({
   }, [orderedItems]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     return orderedItems.filter((item) => {
       if (item.tipo !== queueTab) return false;
       if (item.status !== statusFilter) return false;
@@ -170,16 +171,17 @@ export function EsperaClient({
       }
 
       if (q) {
-        const benName = item.beneficiarios?.nome_responsavel?.toLowerCase() ?? "";
-        const spouse = item.beneficiarios?.nome_conjuge?.toLowerCase() ?? "";
-        const childName = item.criancas?.nome?.toLowerCase() ?? "";
-        const region = item.beneficiarios?.regiao?.toLowerCase() ?? "";
-        if (
-          !benName.includes(q) &&
-          !spouse.includes(q) &&
-          !childName.includes(q) &&
-          !region.includes(q)
-        ) {
+        const score = correspondeBuscaTexto(
+          q,
+          [
+            item.beneficiarios?.nome_responsavel,
+            item.beneficiarios?.nome_conjuge,
+            item.criancas?.nome,
+            item.beneficiarios?.regiao,
+          ],
+          [item.beneficiarios?.contato, item.beneficiarios?.contato_secundario]
+        );
+        if (score === 0) {
           return false;
         }
       }

@@ -13,7 +13,10 @@ import {
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { traduzirErroRpc } from "@/lib/domain/normalizers";
+import {
+  correspondeBuscaTexto,
+  traduzirErroRpc,
+} from "@/lib/domain/normalizers";
 import type { Tables } from "@/types/database.types";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -64,12 +67,17 @@ export function AdminClient({
   const [teamStatusFilter, setTeamStatusFilter] = useState<"todos" | "ativos" | "inativos">("todos");
 
   const filteredProfiles = useMemo(() => {
-    const q = teamSearch.trim().toLowerCase();
+    const q = teamSearch.trim();
     return profiles.filter((p) => {
       if (teamStatusFilter === "ativos" && !p.ativo) return false;
       if (teamStatusFilter === "inativos" && p.ativo) return false;
       if (!q) return true;
-      return p.nome.toLowerCase().includes(q) || p.role.toLowerCase().includes(q);
+      return (
+        correspondeBuscaTexto(q, [
+          p.nome,
+          p.role === "admin" ? "admin administrador" : "voluntario",
+        ]) > 0
+      );
     });
   }, [profiles, teamSearch, teamStatusFilter]);
 

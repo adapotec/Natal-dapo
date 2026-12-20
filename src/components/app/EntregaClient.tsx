@@ -18,6 +18,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { GENERO_LABELS, type GeneroEstoque } from "@/lib/domain/constants";
 import {
+  correspondeBuscaTexto,
   detectarTipoSenha,
   formatarTelefoneBR,
   normalizarNumeroSenha,
@@ -47,14 +48,6 @@ interface EntregaClientProps {
   isAdmin: boolean;
   beneficiarios: BeneficiarioEntrega[];
   profileNames: Record<string, string>;
-}
-
-function normalizeText(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
 }
 
 function formatDateTimeBR(iso: string | null): string {
@@ -170,16 +163,27 @@ export function EntregaClient({
 
   const nameMatches = useMemo(() => {
     if (mode !== "perdida") return [];
-    const q = normalizeText(nameQuery);
+    const q = nameQuery.trim();
     if (q.length < 2) return [];
     return mergedBeneficiarios
-      .filter((b) => {
-        const resp = normalizeText(b.nome_responsavel);
-        const spouse = normalizeText(b.nome_conjuge ?? "");
+      .map((b) => {
         const hasTickets = b.senhas.some((s) => s.status !== "cancelada");
-        return hasTickets && (resp.includes(q) || spouse.includes(q));
+        if (!hasTickets) return { item: b, score: 0 };
+        const score = correspondeBuscaTexto(
+          q,
+          [b.nome_responsavel, b.nome_conjuge],
+          [b.contato, b.contato_secundario]
+        );
+        return { item: b, score };
       })
-      .slice(0, 12);
+      .filter((entry) => entry.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          a.item.nome_responsavel.localeCompare(b.item.nome_responsavel, "pt-BR")
+      )
+      .slice(0, 12)
+      .map((entry) => entry.item);
   }, [mode, nameQuery, mergedBeneficiarios]);
 
   const activeFamily = useMemo(() => {

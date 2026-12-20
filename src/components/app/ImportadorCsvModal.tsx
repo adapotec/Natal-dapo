@@ -12,6 +12,7 @@ import {
   calcularPendenciasCadastro,
   normalizarGeneroCrianca,
   normalizarRegiao,
+  normalizarTextoBusca,
   parseIdadeLegada,
   sanitizarCampoTelefone,
 } from "@/lib/domain/normalizers";
@@ -103,11 +104,7 @@ export function ImportadorCsvModal({
       const addr = r.endereco || null;
       const reg = normalizarRegiao(r.regiao, addr);
 
-      const normResp = resp
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .trim();
+      const normResp = normalizarTextoBusca(resp);
       const mapKey = `${normResp}::${phoneInfo.contato ?? ""}`;
 
       if (!familyMap.has(mapKey)) {

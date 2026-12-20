@@ -333,3 +333,101 @@ export function calcularPendenciasCadastro(
 
   return parts;
 }
+
+export function normalizarTextoBusca(
+  value: string | null | undefined
+): string {
+  if (!value) return "";
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function fonetizarTextoBusca(
+  value: string | null | undefined
+): string {
+  const norm = normalizarTextoBusca(value);
+  if (!norm) return "";
+  return norm
+    .split(" ")
+    .map((tok) => {
+      if (!tok || /^\d+$/.test(tok)) return tok;
+      return tok
+        .replace(/ph/g, "f")
+        .replace(/th/g, "t")
+        .replace(/ch(?!r)/g, "x")
+        .replace(/qu([ei])/g, "k$1")
+        .replace(/c([ei])/g, "s$1")
+        .replace(/c/g, "k")
+        .replace(/g([ei])/g, "j$1")
+        .replace(/z/g, "s")
+        .replace(/y/g, "i")
+        .replace(/w/g, "v")
+        .replace(/(^|[aeiou])h+/g, "$1")
+        .replace(/h/g, "")
+        .replace(/([a-z])\1+/g, "$1")
+        .replace(/n$/g, "m");
+    })
+    .join(" ");
+}
+
+function tokenCorresponde(
+  targetNorm: string,
+  targetPhon: string,
+  tok: string
+): boolean {
+  if (targetNorm.includes(tok)) return true;
+  if (tok.length >= 3) {
+    const phonTok = fonetizarTextoBusca(tok);
+    return phonTok.length >= 2 && targetPhon.includes(phonTok);
+  }
+  return false;
+}
+
+export function correspondeBuscaTexto(
+  query: string,
+  fields: Array<string | null | undefined>,
+  digitFields: Array<string | null | undefined> = []
+): number {
+  const trimmed = query.trim();
+  if (!trimmed) return 1;
+
+  const queryDigits = trimmed.replace(/\D/g, "");
+  if (
+    queryDigits.length >= 4 &&
+    digitFields.some((df) => (df ?? "").replace(/\D/g, "").includes(queryDigits))
+  ) {
+    return 90;
+  }
+
+  const normQuery = normalizarTextoBusca(trimmed);
+  const tokens = normQuery.split(" ").filter(Boolean);
+  if (tokens.length === 0) {
+    return queryDigits.length > 0 ? 0 : 1;
+  }
+
+  const normFields = fields.map(normalizarTextoBusca).filter(Boolean);
+  const primaryNorm = normFields[0] ?? "";
+  const fullNorm = normFields.join(" ");
+
+  if (primaryNorm.startsWith(normQuery)) return 120;
+  if (primaryNorm.includes(normQuery)) return 100;
+  if (tokens.every((t) => primaryNorm.includes(t))) return 85;
+  if (fullNorm.includes(normQuery)) return 70;
+  if (tokens.every((t) => fullNorm.includes(t))) return 55;
+
+  const primaryPhon = fonetizarTextoBusca(fields[0]);
+  const fullPhon = fonetizarTextoBusca(fields.filter(Boolean).join(" "));
+
+  if (tokens.every((t) => tokenCorresponde(primaryNorm, primaryPhon, t))) {
+    return 40;
+  }
+  if (tokens.every((t) => tokenCorresponde(fullNorm, fullPhon, t))) {
+    return 25;
+  }
+
+  return 0;
+}
