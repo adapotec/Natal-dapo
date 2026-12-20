@@ -207,6 +207,42 @@ export function BeneficiariosClient({
   const [newFamRegiao, setNewFamRegiao] = useState("Novo Angelim");
   const [newFamEnd, setNewFamEnd] = useState("");
   const [creatingFam, setCreatingFam] = useState(false);
+  const [dismissedObsId, setDismissedObsId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openObsId) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        !(e.target instanceof Element) ||
+        !e.target.closest("[data-obs-popover]")
+      ) {
+        setOpenObsId(null);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (document.querySelector("[data-obs-popover]:hover")) {
+          setDismissedObsId(openObsId);
+        }
+        setOpenObsId(null);
+        if (
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement.closest("[data-obs-popover]")
+        ) {
+          document.activeElement.blur();
+        }
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openObsId]);
 
   const selected = useMemo(
     () => beneficiariosList.find((b) => b.id === selectedId) ?? null,
@@ -1364,12 +1400,29 @@ export function BeneficiariosClient({
                   {/* Coluna 6: Ações (Observação flutuante + WhatsApp + Ficha) */}
                   <div className="flex flex-wrap lg:justify-end items-center gap-2 lg:gap-1.5">
                     {b.observacao?.trim() && (
-                      <div className="relative group/obs">
+                      <div
+                        data-obs-popover="true"
+                        className="relative group/obs"
+                        onMouseLeave={() =>
+                          setDismissedObsId((prev) =>
+                            prev === b.id ? null : prev
+                          )
+                        }
+                      >
                         <button
                           type="button"
-                          onClick={() =>
-                            setOpenObsId((prev) => (prev === b.id ? null : b.id))
-                          }
+                          onClick={(e) => {
+                            if (openObsId === b.id) {
+                              setOpenObsId(null);
+                              setDismissedObsId(b.id);
+                              e.currentTarget.blur();
+                            } else {
+                              setDismissedObsId((prev) =>
+                                prev === b.id ? null : prev
+                              );
+                              setOpenObsId(b.id);
+                            }
+                          }}
                           aria-expanded={openObsId === b.id}
                           aria-label={`Ver observação de ${b.nome_responsavel}`}
                           className="inline-flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-xl border border-amber-500/40 bg-[var(--color-warning-soft)] text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] hover:brightness-95 transition cursor-pointer"
@@ -1377,16 +1430,34 @@ export function BeneficiariosClient({
                           <StickyNote className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
                         </button>
                         <div
-                          role="tooltip"
-                          className={`absolute left-0 lg:left-auto lg:right-0 bottom-full mb-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)] shadow-2xl card-contrast z-50 leading-relaxed whitespace-pre-line ${openObsId === b.id
+                          role="dialog"
+                          aria-label={`Observação de ${b.nome_responsavel}`}
+                          className={`absolute left-0 lg:left-auto lg:right-0 bottom-full mb-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)] shadow-2xl card-contrast z-50 leading-relaxed ${
+                            openObsId === b.id
                               ? "block"
-                              : "hidden group-hover/obs:block group-focus-within/obs:block"
-                            }`}
+                              : dismissedObsId === b.id
+                                ? "hidden"
+                                : "hidden lg:group-hover/obs:block"
+                          }`}
                         >
-                          <p className="font-bold text-[10px] uppercase tracking-wider text-[var(--color-primary)] mb-1">
-                            Observação
-                          </p>
-                          <p>{b.observacao}</p>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <p className="font-bold text-[10px] uppercase tracking-wider text-[var(--color-primary)]">
+                              Observação
+                            </p>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenObsId(null);
+                                setDismissedObsId(b.id);
+                              }}
+                              aria-label="Fechar observação"
+                              className="inline-flex h-8 w-8 lg:h-6 lg:w-6 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <p className="whitespace-pre-line">{b.observacao}</p>
                         </div>
                       </div>
                     )}
