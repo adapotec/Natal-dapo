@@ -294,6 +294,7 @@ export type Database = {
           genero_esperado: string | null
           id: string
           observacao: string | null
+          prioridade: boolean
           status: string
           tipo: string
         }
@@ -309,6 +310,7 @@ export type Database = {
           genero_esperado?: string | null
           id?: string
           observacao?: string | null
+          prioridade?: boolean
           status?: string
           tipo: string
         }
@@ -323,6 +325,7 @@ export type Database = {
           genero_esperado?: string | null
           id?: string
           observacao?: string | null
+          prioridade?: boolean
           status?: string
           tipo?: string
         }

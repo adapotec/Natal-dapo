@@ -1175,7 +1175,12 @@ export function BeneficiariosClient({
                       <Badge tone="neutral">+{senhasBrinq.length - 2}</Badge>
                     )}
                     {esperasAtivas.length > 0 && (
-                      <Badge tone="warning">Espera ({esperasAtivas.length})</Badge>
+                      <Badge tone="warning">
+                        Espera ({esperasAtivas.length})
+                        {esperasAtivas.every((e) => e.prioridade === false)
+                          ? " • Sobra"
+                          : ""}
+                      </Badge>
                     )}
                     {senhasCesta.length === 0 &&
                       senhasBrinq.length === 0 &&

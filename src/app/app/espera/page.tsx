@@ -28,6 +28,7 @@ export default async function EsperaPage() {
         "*, beneficiarios(*, senhas(id, tipo, numero_senha, status)), criancas(*)"
       )
       .eq("edicao_id", activeEdition.id)
+      .order("prioridade", { ascending: false })
       .order("created_at", { ascending: true }),
     supabase.rpc("get_saldo_estoque", { p_edicao_id: activeEdition.id }),
   ]);

@@ -814,8 +814,16 @@ export function EntregaClient({
                           {w.tipo === "brinquedo"
                             ? `Aguardando BRINQUEDO para ${child?.nome ?? "criança"} (${
                                 w.faixa_etaria_esperada ?? "faixa n/i"
-                              }) — família retirou cesta e aguarda brinquedo.`
-                            : "Aguardando CESTA BÁSICA."}
+                              })${
+                                w.prioridade === false
+                                  ? " — Sem prioridade (aguarda sobra)."
+                                  : " — família retirou cesta e aguarda brinquedo."
+                              }`
+                            : `Aguardando CESTA BÁSICA${
+                                w.prioridade === false
+                                  ? " — Sem prioridade (aguarda sobra)."
+                                  : "."
+                              }`}
                         </li>
                       );
                     })}

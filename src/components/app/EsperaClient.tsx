@@ -99,21 +99,42 @@ export function EsperaClient({
     message: string;
   } | null>(null);
 
+  const orderedItems = useMemo(() => {
+    return [...items].sort((a, b) => {
+      const pa = a.prioridade === false ? 0 : 1;
+      const pb = b.prioridade === false ? 0 : 1;
+      if (pa !== pb) return pb - pa;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
+  }, [items]);
+
   const counts = useMemo(() => {
-    const waitingCesta = items.filter(
+    const waitingCesta = orderedItems.filter(
       (i) => i.tipo === "cesta" && i.status === "aguardando"
     ).length;
-    const waitingBrinquedo = items.filter(
+    const waitingBrinquedo = orderedItems.filter(
       (i) => i.tipo === "brinquedo" && i.status === "aguardando"
     ).length;
-    return { waitingCesta, waitingBrinquedo };
-  }, [items]);
+    const waitingPriority = orderedItems.filter(
+      (i) =>
+        i.tipo === queueTab &&
+        i.status === "aguardando" &&
+        i.prioridade !== false
+    ).length;
+    const waitingSurplus = orderedItems.filter(
+      (i) =>
+        i.tipo === queueTab &&
+        i.status === "aguardando" &&
+        i.prioridade === false
+    ).length;
+    return { waitingCesta, waitingBrinquedo, waitingPriority, waitingSurplus };
+  }, [orderedItems, queueTab]);
 
   const fifoPositionMap = useMemo(() => {
     const map = new Map<string, number>();
     let cIdx = 1;
     let bIdx = 1;
-    for (const item of items) {
+    for (const item of orderedItems) {
       if (item.status !== "aguardando") continue;
       if (item.tipo === "cesta") {
         map.set(item.id, cIdx++);
@@ -122,11 +143,11 @@ export function EsperaClient({
       }
     }
     return map;
-  }, [items]);
+  }, [orderedItems]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    return orderedItems.filter((item) => {
       if (item.tipo !== queueTab) return false;
       if (item.status !== statusFilter) return false;
 
@@ -165,7 +186,7 @@ export function EsperaClient({
 
       return true;
     });
-  }, [items, queueTab, statusFilter, faixaFilter, generoFilter, onlyWithStock, saldo, search]);
+  }, [orderedItems, queueTab, statusFilter, faixaFilter, generoFilter, onlyWithStock, saldo, search]);
 
   function childOrItemGender(item: WaitlistEntry) {
     return item.criancas?.genero ?? item.genero_esperado;
@@ -407,6 +428,19 @@ export function EsperaClient({
       </div>
 
       {/* Lista FIFO com Stepper */}
+      {statusFilter === "aguardando" &&
+        (counts.waitingPriority > 0 || counts.waitingSurplus > 0) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold text-[var(--text-primary)]">
+              Ordem da fila ({queueTab === "cesta" ? "Cestas" : "Brinquedos"}):
+            </span>
+            <Badge tone="crimson">{counts.waitingPriority} prioritária(s)</Badge>
+            <Badge tone="warning">
+              {counts.waitingSurplus} sem prioridade (sobra)
+            </Badge>
+          </div>
+        )}
+
       {filteredItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-8 text-center text-sm text-[var(--text-secondary)] card-contrast">
           Nenhum registro encontrado nesta fila com os filtros atuais.
@@ -448,7 +482,12 @@ export function EsperaClient({
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {fifoPos && (
-                        <Badge tone="crimson">#{fifoPos} FIFO</Badge>
+                        <Badge tone={item.prioridade === false ? "neutral" : "crimson"}>
+                          #{fifoPos} FIFO
+                        </Badge>
+                      )}
+                      {item.prioridade === false && (
+                        <Badge tone="warning">Sem prioridade • Sobra</Badge>
                       )}
                       <h2 className="font-bold text-base text-[var(--text-primary)]">
                         {ben?.nome_responsavel ?? "Família não identificada"}
@@ -459,11 +498,17 @@ export function EsperaClient({
                           Possui Cesta {activeCesta.numero_senha} • Espera Parcial
                         </Badge>
                       )}
-                      {item.status === "aguardando" && stockMatch.total > 0 && (
-                        <Badge tone="success">
-                          Estoque disponível ({stockMatch.total})
-                        </Badge>
-                      )}
+                      {item.status === "aguardando" &&
+                        stockMatch.total > 0 &&
+                        (item.prioridade === false ? (
+                          <Badge tone="neutral">
+                            Saldo atual: {stockMatch.total} (aguarda sobra)
+                          </Badge>
+                        ) : (
+                          <Badge tone="success">
+                            Estoque disponível ({stockMatch.total})
+                          </Badge>
+                        ))}
                     </div>
 
                     {ben?.nome_conjuge && (
@@ -595,6 +640,12 @@ export function EsperaClient({
         accent={convertingItem?.tipo === "cesta" ? "pine" : "crimson"}
       >
         <form onSubmit={handleConvertTicket} className="space-y-4">
+          {convertingItem?.prioridade === false && (
+            <Alert variant="warning" title="Registro sem prioridade (Sobra)">
+              Esta entrada foi incluída sem prioridade mesmo havendo estoque. Confirme
+              se já é momento de liberar uma sobra antes de vincular a senha.
+            </Alert>
+          )}
           <div>
             <FieldLabel htmlFor="convert-ticket-number">
               Número da senha (

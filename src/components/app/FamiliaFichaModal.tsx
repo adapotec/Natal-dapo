@@ -2,7 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Baby, CheckCircle2, Gift, Package, Plus, Trash2, UserCheck } from "lucide-react";
+import {
+  Baby,
+  CheckCircle2,
+  Clock,
+  Gift,
+  Package,
+  Plus,
+  Trash2,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   FAIXAS_ETARIAS,
@@ -70,6 +80,55 @@ function buildFamilySteps(b: BeneficiarioCompleto): StepItem[] {
       state: delivered ? "done" : hasWaitlist && hasAnyTicket ? "waitlist" : "pending",
     },
   ];
+}
+
+function WaitlistStatusBanner({
+  entry,
+  itemLabel,
+  isAdmin,
+  disabled,
+  onRemove,
+}: {
+  entry: Tables<"lista_espera">;
+  itemLabel: string;
+  isAdmin: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const semPrioridade = entry.prioridade === false;
+  return (
+    <div className="rounded-xl border border-amber-500/40 bg-[var(--color-warning-soft)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-0.5 min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="warning">
+            <Clock className="h-3 w-3 shrink-0" />
+            Na Lista de Espera
+          </Badge>
+          {semPrioridade && (
+            <Badge tone="neutral">Sem prioridade • Sobra</Badge>
+          )}
+        </div>
+        {entry.observacao && (
+          <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+            {entry.observacao}
+          </p>
+        )}
+      </div>
+      {isAdmin && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={onRemove}
+          aria-label={`Remover ${itemLabel} da lista de espera`}
+        >
+          <XCircle className="h-3.5 w-3.5 text-[var(--color-danger)]" />
+          Remover da espera
+        </Button>
+      )}
+    </div>
+  );
 }
 
 export function FamiliaFichaModal({
@@ -393,7 +452,7 @@ export function FamiliaFichaModal({
     router.refresh();
   }
 
-  async function handleWaitlistCesta() {
+  async function handleWaitlistCesta(prioridade: boolean) {
     if (!family) return;
     setActionLoading(true);
     setModalFeedback(null);
@@ -403,7 +462,10 @@ export function FamiliaFichaModal({
       crianca_id: null,
       tipo: "cesta",
       status: "aguardando",
-      observacao: "Aguardando disponibilidade de cesta",
+      prioridade,
+      observacao: prioridade
+        ? "Aguardando disponibilidade de cesta (estoque zerado)"
+        : "Sem prioridade — incluída mesmo com cestas disponíveis (aguardando sobra)",
       created_by: userId,
     });
     setActionLoading(false);
@@ -412,11 +474,19 @@ export function FamiliaFichaModal({
       setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
       return;
     }
-    setModalFeedback({ type: "ok", msg: "Família incluída na Lista de Espera (Cesta)." });
+    setModalFeedback({
+      type: "ok",
+      msg: prioridade
+        ? "Família incluída na Lista de Espera (Cesta)."
+        : "Família incluída na Lista de Espera de Cesta (sem prioridade — aguarda sobra).",
+    });
     router.refresh();
   }
 
-  async function handleWaitlistBrinquedo(c: Tables<"criancas">) {
+  async function handleWaitlistBrinquedo(
+    c: Tables<"criancas">,
+    prioridade: boolean
+  ) {
     if (!family) return;
     if (!c.faixa_etaria || !c.genero) {
       setModalFeedback({
@@ -431,6 +501,14 @@ export function FamiliaFichaModal({
       (s) => s.tipo === "cesta" && s.status !== "cancelada"
     );
 
+    const observacao = prioridade
+      ? hasCesta
+        ? "Família retirou cesta; aguarda apenas brinquedo"
+        : "Aguardando disponibilidade de brinquedo"
+      : hasCesta
+        ? "Sem prioridade — família retirou cesta; criança incluída para sobra de brinquedo"
+        : "Sem prioridade — incluída mesmo com brinquedos disponíveis (aguardando sobra)";
+
     const { error } = await supabase.from("lista_espera").insert({
       edicao_id: edicaoId,
       beneficiario_id: family.id,
@@ -439,9 +517,8 @@ export function FamiliaFichaModal({
       faixa_etaria_esperada: c.faixa_etaria,
       genero_esperado: c.genero,
       status: "aguardando",
-      observacao: hasCesta
-        ? "Família retirou cesta; aguarda apenas brinquedo"
-        : "Aguardando disponibilidade de brinquedo",
+      prioridade,
+      observacao,
       created_by: userId,
     });
     setActionLoading(false);
@@ -452,7 +529,30 @@ export function FamiliaFichaModal({
     }
     setModalFeedback({
       type: "ok",
-      msg: `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}).`,
+      msg: prioridade
+        ? `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}).`
+        : `${c.nome} incluído(a) na Lista de Espera (Brinquedo ${c.faixa_etaria}, sem prioridade — aguarda sobra).`,
+    });
+    router.refresh();
+  }
+
+  async function handleRemoveWaitlist(waitlistId: string, itemLabel: string) {
+    if (!isAdmin) return;
+    setActionLoading(true);
+    setModalFeedback(null);
+    const { error } = await supabase
+      .from("lista_espera")
+      .update({ status: "cancelada" })
+      .eq("id", waitlistId);
+    setActionLoading(false);
+
+    if (error) {
+      setModalFeedback({ type: "err", msg: traduzirErroRpc(error.message) });
+      return;
+    }
+    setModalFeedback({
+      type: "ok",
+      msg: `${itemLabel} removido(a) da Lista de Espera.`,
     });
     router.refresh();
   }
@@ -650,43 +750,75 @@ export function FamiliaFichaModal({
                     </div>
                   )}
                 </div>
-              ) : (saldo?.cestas.disponivel ?? 0) <= 0 ? (
-                ec ? (
-                  <Badge tone="warning">Já está na Lista de Espera de Cesta</Badge>
-                ) : (
-                  <Button
-                    variant="ink"
-                    size="sm"
-                    disabled={actionLoading}
-                    onClick={handleWaitlistCesta}
-                  >
-                    Estoque zerado — Incluir na Lista de Espera (Cesta)
-                  </Button>
-                )
               ) : (
-                <div className="flex flex-col sm:flex-row gap-2 items-end">
-                  <div className="flex-1 w-full">
-                    <FieldLabel htmlFor="modal-cesta-num">
-                      Número da cesta (C10 ou 10)
-                    </FieldLabel>
-                    <input
-                      id="modal-cesta-num"
-                      type="text"
-                      value={cestaInput}
-                      onChange={(e) => setCestaInput(e.target.value)}
-                      placeholder="Ex.: C10 ou 10"
-                      className={swissInputClass}
+                <div className="space-y-3">
+                  {ec && (
+                    <WaitlistStatusBanner
+                      entry={ec}
+                      itemLabel="Cesta básica"
+                      isAdmin={isAdmin}
+                      disabled={actionLoading}
+                      onRemove={() => handleRemoveWaitlist(ec.id, "Cesta básica")}
                     />
-                  </div>
-                  <Button
-                    variant="pine"
-                    size="md"
-                    disabled={actionLoading}
-                    onClick={() => handleVincularCesta(false)}
-                    className="shrink-0 w-full sm:w-auto"
-                  >
-                    Vincular C
-                  </Button>
+                  )}
+
+                  {(saldo?.cestas.disponivel ?? 0) > 0 ? (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-col sm:flex-row gap-2 items-end">
+                        <div className="flex-1 w-full">
+                          <FieldLabel htmlFor="modal-cesta-num">
+                            {ec
+                              ? "Ou liberar e vincular senha de cesta (C10 ou 10)"
+                              : "Número da cesta (C10 ou 10)"}
+                          </FieldLabel>
+                          <input
+                            id="modal-cesta-num"
+                            type="text"
+                            value={cestaInput}
+                            onChange={(e) => setCestaInput(e.target.value)}
+                            placeholder="Ex.: C10 ou 10"
+                            className={swissInputClass}
+                          />
+                        </div>
+                        <Button
+                          variant="pine"
+                          size="md"
+                          disabled={actionLoading}
+                          onClick={() => handleVincularCesta(false)}
+                          className="shrink-0 w-full sm:w-auto"
+                        >
+                          Vincular C
+                        </Button>
+                      </div>
+
+                      {!ec && (
+                        <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-[var(--text-secondary)]">
+                            Família não prioritária? Inclua na espera mesmo com cestas livres.
+                          </span>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={actionLoading}
+                            onClick={() => handleWaitlistCesta(false)}
+                          >
+                            <Clock className="h-3.5 w-3.5" />
+                            Colocar na Espera (Sem prioridade)
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : !ec ? (
+                    <Button
+                      variant="ink"
+                      size="sm"
+                      disabled={actionLoading}
+                      onClick={() => handleWaitlistCesta(true)}
+                    >
+                      Estoque zerado — Incluir na Lista de Espera (Cesta)
+                    </Button>
+                  ) : null}
                 </div>
               )}
             </section>
@@ -737,10 +869,19 @@ export function FamiliaFichaModal({
                           compact
                         />
                       ) : eb ? (
-                        <Badge tone="warning">
-                          Lista de Espera • {eb.faixa_etaria_esperada} •{" "}
-                          {eb.genero_esperado}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone="warning">
+                            {eb.prioridade === false
+                              ? "Espera (Sem prioridade)"
+                              : "Lista de Espera"}{" "}
+                            • {eb.faixa_etaria_esperada} • {eb.genero_esperado}
+                          </Badge>
+                          {dispCat > 0 && (
+                            <span className="text-xs text-[var(--text-secondary)]">
+                              Saldo: <strong className="text-[var(--text-primary)]">{dispCat}</strong>
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-xs text-[var(--text-secondary)]">
                           Saldo na categoria:{" "}
@@ -804,54 +945,90 @@ export function FamiliaFichaModal({
                       </div>
                     )}
 
-                    {!sb && !eb && (
-                      <div className="pt-2.5 border-t border-[var(--border-default)]">
+                    {!sb && (
+                      <div className="pt-2.5 border-t border-[var(--border-default)] space-y-2.5">
+                        {eb && (
+                          <WaitlistStatusBanner
+                            entry={eb}
+                            itemLabel={`Brinquedo de ${c.nome}`}
+                            isAdmin={isAdmin}
+                            disabled={actionLoading}
+                            onRemove={() =>
+                              handleRemoveWaitlist(eb.id, `Brinquedo (${c.nome})`)
+                            }
+                          />
+                        )}
+
                         {!c.faixa_etaria || !c.genero ? (
-                          <p className="text-xs text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] font-semibold">
-                            Salve idade (0–17) e gênero acima para liberar senha ou lista
-                            de espera.
-                          </p>
+                          !eb && (
+                            <p className="text-xs text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] font-semibold">
+                              Salve idade (0–17) e gênero acima para liberar senha ou lista
+                              de espera.
+                            </p>
+                          )
                         ) : dispCat > 0 ? (
-                          <div className="flex flex-col sm:flex-row gap-2 items-end">
-                            <div className="flex-1 w-full">
-                              <FieldLabel htmlFor={`toy-num-${c.id}`}>
-                                Nº do brinquedo (B10 ou 10)
-                              </FieldLabel>
-                              <input
-                                id={`toy-num-${c.id}`}
-                                type="text"
-                                value={toyInputs[c.id] ?? ""}
-                                onChange={(e) =>
-                                  setToyInputs((prev) => ({
-                                    ...prev,
-                                    [c.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="Ex.: B10 ou 10"
-                                className={swissInputClass}
-                              />
+                          <div className="space-y-2.5">
+                            <div className="flex flex-col sm:flex-row gap-2 items-end">
+                              <div className="flex-1 w-full">
+                                <FieldLabel htmlFor={`toy-num-${c.id}`}>
+                                  {eb
+                                    ? "Ou liberar e vincular nº do brinquedo (B10 ou 10)"
+                                    : "Nº do brinquedo (B10 ou 10)"}
+                                </FieldLabel>
+                                <input
+                                  id={`toy-num-${c.id}`}
+                                  type="text"
+                                  value={toyInputs[c.id] ?? ""}
+                                  onChange={(e) =>
+                                    setToyInputs((prev) => ({
+                                      ...prev,
+                                      [c.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Ex.: B10 ou 10"
+                                  className={swissInputClass}
+                                />
+                              </div>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                disabled={actionLoading}
+                                onClick={() => handleVincularBrinquedo(c.id)}
+                                className="shrink-0 w-full sm:w-auto"
+                              >
+                                Vincular B
+                              </Button>
                             </div>
-                            <Button
-                              variant="primary"
-                              size="md"
-                              disabled={actionLoading}
-                              onClick={() => handleVincularBrinquedo(c.id)}
-                              className="shrink-0 w-full sm:w-auto"
-                            >
-                              Vincular B
-                            </Button>
+
+                            {!eb && (
+                              <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] text-[var(--text-secondary)]">
+                                  Não prioritária? Inclua na espera mesmo com brinquedo livre.
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={actionLoading}
+                                  onClick={() => handleWaitlistBrinquedo(c, false)}
+                                >
+                                  <Clock className="h-3.5 w-3.5" />
+                                  Colocar na Espera (Sem prioridade)
+                                </Button>
+                              </div>
+                            )}
                           </div>
-                        ) : (
+                        ) : !eb ? (
                           <Button
                             variant="ink"
                             size="sm"
                             disabled={actionLoading}
-                            onClick={() => handleWaitlistBrinquedo(c)}
+                            onClick={() => handleWaitlistBrinquedo(c, true)}
                           >
                             Estoque {c.faixa_etaria} ({c.genero}) esgotado — Incluir na
                             Espera
                           </Button>
-                        )}
+                        ) : null}
                       </div>
                     )}
                   </div>
