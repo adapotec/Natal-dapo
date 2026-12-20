@@ -264,3 +264,72 @@ export function traduzirErroRpc(errorMsg: string | undefined): string {
   }
   return errorMsg;
 }
+
+export interface PendenciaCadastroInput {
+  nome_responsavel: string | null | undefined;
+  endereco: string | null | undefined;
+  contato: string | null | undefined;
+  referencia_contato?: string | null;
+  status_contato?: string | null;
+  criancas?: Array<{
+    nome: string | null | undefined;
+    idade?: number | null;
+    faixa_etaria?: string | null;
+    genero?: string | null;
+  }>;
+}
+
+export function calcularPendenciasCadastro(
+  input: PendenciaCadastroInput
+): string[] {
+  const parts: string[] = [];
+  const resp = (input.nome_responsavel ?? "").trim();
+  const end = (input.endereco ?? "").trim();
+  const digits = (input.contato ?? "").replace(/\D/g, "");
+  const ref = (input.referencia_contato ?? "").trim();
+  const isPresencialOk =
+    input.status_contato === "contato_presencial" && ref.length > 0;
+
+  if (!resp || /respons[aá]vel\s+n[aã]o\s+informado/i.test(resp)) {
+    parts.push("Responsável não informado");
+  }
+
+  if (!end) {
+    parts.push("Sem endereço");
+  }
+
+  if (input.status_contato === "numero_invalido") {
+    if (digits.length === 10) {
+      parts.push("Telefone com 10 dígitos (verificar 9º dígito)");
+    } else if (digits.length > 0 && digits.length < 11) {
+      parts.push("Telefone incompleto");
+    } else {
+      parts.push("Número inválido");
+    }
+  } else if (digits.length !== 11 && !isPresencialOk) {
+    if (digits.length === 0) {
+      parts.push(ref ? "Contato apenas por referência" : "Sem telefone");
+    } else if (digits.length === 10) {
+      parts.push("Telefone com 10 dígitos (verificar 9º dígito)");
+    } else {
+      parts.push("Telefone incompleto");
+    }
+  }
+
+  const incompletas = (input.criancas ?? []).filter(
+    (c) =>
+      !(c.nome ?? "").trim() ||
+      c.idade === null ||
+      c.idade === undefined ||
+      !c.faixa_etaria ||
+      !c.genero
+  );
+  if (incompletas.length === 1) {
+    const cname = (incompletas[0].nome ?? "").trim() || "Sem nome";
+    parts.push(`Criança sem idade/gênero (${cname})`);
+  } else if (incompletas.length > 1) {
+    parts.push(`${incompletas.length} crianças sem idade/gênero`);
+  }
+
+  return parts;
+}

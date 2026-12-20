@@ -31,6 +31,7 @@ import {
 } from "@/lib/domain/constants";
 import {
   buildWhatsAppUrl,
+  calcularPendenciasCadastro,
   formatarTelefoneBR,
   sanitizarCampoTelefone,
   traduzirErroRpc,
@@ -470,6 +471,13 @@ export function BeneficiariosClient({
     if (!newFamName.trim()) return;
     setCreatingFam(true);
     const tel = sanitizarCampoTelefone(newFamTel);
+    const pendencias = calcularPendenciasCadastro({
+      nome_responsavel: newFamName,
+      endereco: newFamEnd,
+      contato: tel.contato,
+      referencia_contato: tel.referenciaContato,
+      status_contato: tel.statusSugerido,
+    });
     const { error } = await supabase.from("beneficiarios").insert({
       edicao_id: edicaoId,
       nome_responsavel: newFamName.trim(),
@@ -479,7 +487,7 @@ export function BeneficiariosClient({
       regiao: newFamRegiao || null,
       endereco: newFamEnd.trim() || null,
       status_contato: tel.statusSugerido,
-      pendencias_validacao: tel.alerta,
+      pendencias_validacao: pendencias.length ? pendencias.join("; ") : null,
     });
     setCreatingFam(false);
     if (error) {
@@ -1081,7 +1089,11 @@ export function BeneficiariosClient({
                             Confirmada
                           </Badge>
                         )}
-                        {b.pendencias_validacao && <Badge tone="warning">Revisar</Badge>}
+                        {b.pendencias_validacao && (
+                          <span title={b.pendencias_validacao} className="inline-flex">
+                            <Badge tone="warning">Revisar</Badge>
+                          </span>
+                        )}
                         {hasSpecial && <Badge tone="crimson">Prioridade</Badge>}
                       </div>
 

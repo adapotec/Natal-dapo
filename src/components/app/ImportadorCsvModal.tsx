@@ -9,6 +9,7 @@ import { Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   calcularFaixaEtaria,
+  calcularPendenciasCadastro,
   normalizarGeneroCrianca,
   normalizarRegiao,
   parseIdadeLegada,
@@ -110,10 +111,6 @@ export function ImportadorCsvModal({
       const mapKey = `${normResp}::${phoneInfo.contato ?? ""}`;
 
       if (!familyMap.has(mapKey)) {
-        const pendencias: string[] = [];
-        if (phoneInfo.alerta) pendencias.push(phoneInfo.alerta);
-        if (!reg) pendencias.push("Sem região");
-
         const isDuplicate =
           existingNames.has(normResp) ||
           Boolean(phoneInfo.contato && existingPhones.has(phoneInfo.contato));
@@ -128,7 +125,7 @@ export function ImportadorCsvModal({
           endereco: addr,
           regiao: reg,
           observacao: r.observacao_familia || r.observacao || null,
-          pendencias,
+          pendencias: [],
           status_contato: phoneInfo.statusSugerido,
           isDuplicate,
           children: [],
@@ -169,8 +166,20 @@ export function ImportadorCsvModal({
       }
     });
 
+    const parsedList = Array.from(familyMap.values()).map((fam) => ({
+      ...fam,
+      pendencias: calcularPendenciasCadastro({
+        nome_responsavel: fam.nome_responsavel,
+        endereco: fam.endereco,
+        contato: fam.contato,
+        referencia_contato: fam.referencia_contato,
+        status_contato: fam.status_contato,
+        criancas: fam.children,
+      }),
+    }));
+
     setInvalidLines(errs);
-    setParsedFamilies(Array.from(familyMap.values()));
+    setParsedFamilies(parsedList);
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {

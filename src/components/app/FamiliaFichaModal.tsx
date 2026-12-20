@@ -25,6 +25,7 @@ import {
 } from "@/lib/domain/constants";
 import {
   calcularFaixaEtaria,
+  calcularPendenciasCadastro,
   sanitizarCampoTelefone,
   traduzirErroRpc,
 } from "@/lib/domain/normalizers";
@@ -229,6 +230,15 @@ export function FamiliaFichaModal({
       ? sanitizarCampoTelefone(activeForm.contato_secundario).contato
       : null;
 
+    const pendencias = calcularPendenciasCadastro({
+      nome_responsavel: activeForm.nome_responsavel,
+      endereco: activeForm.endereco,
+      contato: telInfo.contato,
+      referencia_contato: activeForm.referencia_contato,
+      status_contato: activeForm.status_contato,
+      criancas: family.criancas,
+    });
+
     const patch: TablesUpdate<"beneficiarios"> = {
       nome_responsavel: activeForm.nome_responsavel.trim(),
       nome_conjuge: activeForm.nome_conjuge.trim() || null,
@@ -241,10 +251,7 @@ export function FamiliaFichaModal({
       status_contato: activeForm.status_contato,
       observacao: activeForm.observacao.trim() || null,
       favorito: activeForm.favorito,
-      pendencias_validacao:
-        telInfo.contato?.length === 11 && activeForm.regiao.trim()
-          ? null
-          : telInfo.alerta ?? family.pendencias_validacao,
+      pendencias_validacao: pendencias.length ? pendencias.join("; ") : null,
     };
 
     if (activeForm.status_contato === "aguardando_contato") {
