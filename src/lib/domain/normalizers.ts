@@ -241,6 +241,12 @@ export function traduzirErroRpc(errorMsg: string | undefined): string {
   if (errorMsg.includes("SALDO_BRINQUEDO_MENOR_QUE_SENHAS_ATIVAS")) {
     return "Não é possível reduzir este estoque abaixo das senhas de brinquedo já vinculadas nesta faixa/gênero.";
   }
+  if (errorMsg.includes("APENAS_ADMIN_PODE_CONFIRMAR_ENTREGA")) {
+    return "Apenas Administradores podem confirmar entregas de cestas e brinquedos.";
+  }
+  if (errorMsg.includes("APENAS_ADMIN_PODE_VINCULAR_SENHA")) {
+    return "Apenas Administradores podem vincular ou converter senhas C e B.";
+  }
   if (errorMsg.includes("APENAS_ADMIN")) {
     return "Ação restrita a Administradores.";
   }

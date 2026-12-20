@@ -194,7 +194,7 @@ export function EsperaClient({
 
   async function handleConvertTicket(e: React.FormEvent) {
     e.preventDefault();
-    if (!convertingItem) return;
+    if (!isAdmin || !convertingItem) return;
     setFeedback(null);
 
     const tipo = convertingItem.tipo as "cesta" | "brinquedo";
@@ -585,7 +585,7 @@ export function EsperaClient({
                       </a>
                     )}
 
-                    {item.status === "aguardando" && (
+                    {item.status === "aguardando" && isAdmin && (
                       <>
                         <Button
                           variant={item.tipo === "cesta" ? "pine" : "primary"}
@@ -600,17 +600,15 @@ export function EsperaClient({
                           Converter em Senha
                         </Button>
 
-                        {isAdmin && (
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            disabled={submitting}
-                            onClick={() => setCancelingItem(item)}
-                          >
-                            <XCircle className="h-4 w-4" />
-                            Cancelar
-                          </Button>
-                        )}
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => setCancelingItem(item)}
+                        >
+                          <XCircle className="h-4 w-4" />
+                          Cancelar
+                        </Button>
                       </>
                     )}
                   </div>

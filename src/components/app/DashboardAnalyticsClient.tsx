@@ -13,6 +13,7 @@ import {
   QrCode,
   Users,
 } from "lucide-react";
+import { Alert } from "@/components/ui/Alert";
 import { buttonClasses } from "@/components/ui/Button";
 import { TopbarSlot } from "@/components/layout/HeaderSlotContext";
 
@@ -110,7 +111,16 @@ const TONE_COLOR: Record<FunnelItem["tone"], string> = {
   neutral: "var(--text-secondary)",
 };
 
-export function DashboardAnalyticsClient({ data }: { data: DashboardData }) {
+export function DashboardAnalyticsClient({
+  data,
+  isAdmin = false,
+  accessDenied = false,
+}: {
+  data: DashboardData;
+  isAdmin?: boolean;
+  accessDenied?: boolean;
+}) {
+  const [dismissAccessAlert, setDismissAccessAlert] = useState(false);
   const [breakdownTab, setBreakdownTab] = useState<"etapas" | "territorios">("etapas");
   const [toyViewMode, setToyViewMode] = useState<"disponivel" | "arrecadado">(
     "disponivel"
@@ -152,7 +162,7 @@ export function DashboardAnalyticsClient({ data }: { data: DashboardData }) {
       <TopbarSlot
         subtitle="Indicadores gerais do Projeto"
         actions={
-          <div className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2">
+          <div className={isAdmin ? "grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-2" : "flex w-full sm:w-auto items-center"}>
             <Link
               href="/app/beneficiarios"
               aria-label="Abrir lista unificada de famílias e contato"
@@ -161,17 +171,32 @@ export function DashboardAnalyticsClient({ data }: { data: DashboardData }) {
               <Users className="h-3.5 w-3.5 shrink-0" />
               <span>Famílias</span>
             </Link>
-            <Link
-              href="/app/entrega"
-              aria-label="Ir para Entrega de cestas"
-              className={buttonClasses("primary", "sm")}
-            >
-              <QrCode className="h-3.5 w-3.5 shrink-0" />
-              <span>Entrega de cestas</span>
-            </Link>
+            {isAdmin && (
+              <Link
+                href="/app/entrega"
+                aria-label="Ir para Entrega de cestas"
+                className={buttonClasses("primary", "sm")}
+              >
+                <QrCode className="h-3.5 w-3.5 shrink-0" />
+                <span>Entrega de cestas</span>
+              </Link>
+            )}
           </div>
         }
       />
+
+      {accessDenied && !dismissAccessAlert && (
+        <Alert
+          variant="warning"
+          title="Acesso restrito a Administradores"
+          onClose={() => setDismissAccessAlert(true)}
+        >
+          Seu perfil de Voluntário permite consultar dados, editar cadastros de famílias e
+          crianças, realizar chamamento e incluir na Lista de Espera. Confirmação de
+          entregas, vinculação de senhas, estoque e configurações são exclusivos de
+          Administradores.
+        </Alert>
+      )}
 
       {/* Painel Principal Consolidado (Meta + 3 Macro KPIs estilo Halo Lab) */}
       <section

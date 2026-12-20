@@ -554,14 +554,22 @@ export function AdminClient({
       {/* ABA EQUIPE */}
       {tab === "equipe" && (
         <div className="space-y-4">
-          <Alert variant="info" title="Onboarding de novos voluntários">
+          <Alert variant="info" title="Onboarding e permissões da equipe">
             <div className="flex items-start gap-2 text-xs">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--color-success)] mt-0.5" />
-              <span>
-                1) Crie o usuário em <strong>Supabase Authentication → Users</strong>. 2) Todo
-                novo cadastro entra como <strong>Voluntário Inativo</strong>. 3) Clique em{" "}
-                <strong>Ativar</strong> abaixo.
-              </span>
+              <div className="space-y-1">
+                <p>
+                  1) Crie o usuário em <strong>Supabase Authentication → Users</strong>. 2) Todo
+                  novo cadastro entra como <strong>Voluntário Inativo</strong>. 3) Clique em{" "}
+                  <strong>Ativar</strong> abaixo.
+                </p>
+                <p className="text-[var(--text-secondary)]">
+                  <strong>Voluntário:</strong> visualiza dados, edita famílias/crianças, faz
+                  contato no WhatsApp e inclui na Lista de Espera.{" "}
+                  <strong>Admin:</strong> acesso total (vincula/converte senhas C e B, confirma
+                  entregas, estoque e configurações).
+                </p>
+              </div>
             </div>
           </Alert>
 

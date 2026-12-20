@@ -17,8 +17,15 @@ interface BeneficiarioAggRow {
   senhas: Array<{ tipo: string; status: string }>;
 }
 
-export default async function DashboardPage() {
-  const { activeEdition } = await requireActiveUser();
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const [{ profile, activeEdition }, params] = await Promise.all([
+    requireActiveUser(),
+    searchParams,
+  ]);
   const supabase = await createClient();
 
   if (!activeEdition) {
@@ -209,5 +216,11 @@ export default async function DashboardPage() {
     })),
   };
 
-  return <DashboardAnalyticsClient data={data} />;
+  return (
+    <DashboardAnalyticsClient
+      data={data}
+      isAdmin={profile.role === "admin"}
+      accessDenied={params.error === "acesso_negado"}
+    />
+  );
 }

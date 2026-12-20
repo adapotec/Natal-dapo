@@ -402,7 +402,7 @@ export function FamiliaFichaModal({
   }
 
   async function handleVincularCesta(permitirExtra = false) {
-    if (!family || !cestaInput.trim()) return;
+    if (!family || !isAdmin || !cestaInput.trim()) return;
     setActionLoading(true);
     setModalFeedback(null);
     const { error } = await supabase.rpc("vincular_senha_cesta", {
@@ -429,7 +429,7 @@ export function FamiliaFichaModal({
   }
 
   async function handleVincularBrinquedo(criancaId: string) {
-    if (!family) return;
+    if (!family || !isAdmin) return;
     const rawNum = toyInputs[criancaId] ?? "";
     if (!rawNum.trim()) return;
     setActionLoading(true);
@@ -668,7 +668,8 @@ export function FamiliaFichaModal({
                   Senha(s) de Cesta Básica (Saldo livre: {saldo?.cestas.disponivel ?? 0})
                 </h3>
 
-                {senhasCesta.length > 0 &&
+                {isAdmin &&
+                  senhasCesta.length > 0 &&
                   (saldo?.cestas.disponivel ?? 0) > 0 &&
                   !showExtraCesta && (
                     <Button
@@ -703,7 +704,7 @@ export function FamiliaFichaModal({
                     />
                   ))}
 
-                  {showExtraCesta && (
+                  {isAdmin && showExtraCesta && (
                     <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
                       <p className="text-xs font-semibold text-[var(--text-secondary)]">
                         Caso específico: vincular cesta adicional para esta família.
@@ -764,32 +765,38 @@ export function FamiliaFichaModal({
 
                   {(saldo?.cestas.disponivel ?? 0) > 0 ? (
                     <div className="space-y-2.5">
-                      <div className="flex flex-col sm:flex-row gap-2 items-end">
-                        <div className="flex-1 w-full">
-                          <FieldLabel htmlFor="modal-cesta-num">
-                            {ec
-                              ? "Ou liberar e vincular senha de cesta (C10 ou 10)"
-                              : "Número da cesta (C10 ou 10)"}
-                          </FieldLabel>
-                          <input
-                            id="modal-cesta-num"
-                            type="text"
-                            value={cestaInput}
-                            onChange={(e) => setCestaInput(e.target.value)}
-                            placeholder="Ex.: C10 ou 10"
-                            className={swissInputClass}
-                          />
+                      {isAdmin ? (
+                        <div className="flex flex-col sm:flex-row gap-2 items-end">
+                          <div className="flex-1 w-full">
+                            <FieldLabel htmlFor="modal-cesta-num">
+                              {ec
+                                ? "Ou liberar e vincular senha de cesta (C10 ou 10)"
+                                : "Número da cesta (C10 ou 10)"}
+                            </FieldLabel>
+                            <input
+                              id="modal-cesta-num"
+                              type="text"
+                              value={cestaInput}
+                              onChange={(e) => setCestaInput(e.target.value)}
+                              placeholder="Ex.: C10 ou 10"
+                              className={swissInputClass}
+                            />
+                          </div>
+                          <Button
+                            variant="pine"
+                            size="md"
+                            disabled={actionLoading}
+                            onClick={() => handleVincularCesta(false)}
+                            className="shrink-0 w-full sm:w-auto"
+                          >
+                            Vincular C
+                          </Button>
                         </div>
-                        <Button
-                          variant="pine"
-                          size="md"
-                          disabled={actionLoading}
-                          onClick={() => handleVincularCesta(false)}
-                          className="shrink-0 w-full sm:w-auto"
-                        >
-                          Vincular C
-                        </Button>
-                      </div>
+                      ) : (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          Vinculação de senha de cesta [C] exclusiva para Administradores.
+                        </p>
+                      )}
 
                       {!ec && (
                         <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
@@ -968,37 +975,44 @@ export function FamiliaFichaModal({
                           )
                         ) : dispCat > 0 ? (
                           <div className="space-y-2.5">
-                            <div className="flex flex-col sm:flex-row gap-2 items-end">
-                              <div className="flex-1 w-full">
-                                <FieldLabel htmlFor={`toy-num-${c.id}`}>
-                                  {eb
-                                    ? "Ou liberar e vincular nº do brinquedo (B10 ou 10)"
-                                    : "Nº do brinquedo (B10 ou 10)"}
-                                </FieldLabel>
-                                <input
-                                  id={`toy-num-${c.id}`}
-                                  type="text"
-                                  value={toyInputs[c.id] ?? ""}
-                                  onChange={(e) =>
-                                    setToyInputs((prev) => ({
-                                      ...prev,
-                                      [c.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Ex.: B10 ou 10"
-                                  className={swissInputClass}
-                                />
+                            {isAdmin ? (
+                              <div className="flex flex-col sm:flex-row gap-2 items-end">
+                                <div className="flex-1 w-full">
+                                  <FieldLabel htmlFor={`toy-num-${c.id}`}>
+                                    {eb
+                                      ? "Ou liberar e vincular nº do brinquedo (B10 ou 10)"
+                                      : "Nº do brinquedo (B10 ou 10)"}
+                                  </FieldLabel>
+                                  <input
+                                    id={`toy-num-${c.id}`}
+                                    type="text"
+                                    value={toyInputs[c.id] ?? ""}
+                                    onChange={(e) =>
+                                      setToyInputs((prev) => ({
+                                        ...prev,
+                                        [c.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Ex.: B10 ou 10"
+                                    className={swissInputClass}
+                                  />
+                                </div>
+                                <Button
+                                  variant="primary"
+                                  size="md"
+                                  disabled={actionLoading}
+                                  onClick={() => handleVincularBrinquedo(c.id)}
+                                  className="shrink-0 w-full sm:w-auto"
+                                >
+                                  Vincular B
+                                </Button>
                               </div>
-                              <Button
-                                variant="primary"
-                                size="md"
-                                disabled={actionLoading}
-                                onClick={() => handleVincularBrinquedo(c.id)}
-                                className="shrink-0 w-full sm:w-auto"
-                              >
-                                Vincular B
-                              </Button>
-                            </div>
+                            ) : (
+                              <p className="text-xs text-[var(--text-secondary)]">
+                                Vinculação de senha de brinquedo [B] exclusiva para
+                                Administradores.
+                              </p>
+                            )}
 
                             {!eb && (
                               <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
