@@ -53,18 +53,28 @@ export default async function DashboardPage({
     );
   }
 
-  const [saldoRes, { data: benRows }, { data: esperaRows }] = await Promise.all([
-    supabase.rpc("get_saldo_estoque", { p_edicao_id: activeEdition.id }),
-    supabase
-      .from("beneficiarios")
-      .select("id, status_contato, regiao, pendencias_validacao, senhas(tipo, status)")
-      .eq("edicao_id", activeEdition.id),
-    supabase
-      .from("lista_espera")
-      .select("tipo")
-      .eq("edicao_id", activeEdition.id)
-      .eq("status", "aguardando"),
-  ]);
+  const [saldoRes, { data: benRows }, { data: esperaRows }, { data: logRows }] =
+    await Promise.all([
+      supabase.rpc("get_saldo_estoque", { p_edicao_id: activeEdition.id }),
+      supabase
+        .from("beneficiarios")
+        .select("id, status_contato, regiao, pendencias_validacao, senhas(tipo, status)")
+        .eq("edicao_id", activeEdition.id),
+      supabase
+        .from("lista_espera")
+        .select("tipo")
+        .eq("edicao_id", activeEdition.id)
+        .eq("status", "aguardando"),
+      supabase
+        .from("logs_movimentacoes")
+        .select(
+          "id, categoria, acao, titulo, descricao, ator_nome, beneficiario_id, created_at"
+        )
+        .eq("edicao_id", activeEdition.id)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(11),
+    ]);
 
   const saldo = saldoRes.data as unknown as SaldoEstoqueResponse | null;
   const familias = (benRows as unknown as BeneficiarioAggRow[]) ?? [];
@@ -137,7 +147,9 @@ export default async function DashboardPage({
     };
   };
 
+  const rawLogs = logRows ?? [];
   const data: DashboardData = {
+    edicaoId: activeEdition.id,
     edicaoTitulo: activeEdition.titulo,
     localRetirada: activeEdition.local_retirada ?? "Local a definir",
     horarioRetirada: activeEdition.horario_retirada ?? "Horário a definir",
@@ -151,6 +163,8 @@ export default async function DashboardPage({
     senhasAtivasTotal,
     esperaTotal,
     pendenciasCount,
+    initialLogs: rawLogs.slice(0, 10),
+    initialHasMoreLogs: rawLogs.length > 10,
     funnel: [
       {
         id: "aguardando",

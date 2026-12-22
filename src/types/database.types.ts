@@ -360,6 +360,70 @@ export type Database = {
           },
         ]
       }
+      logs_movimentacoes: {
+        Row: {
+          acao: string
+          ator_id: string | null
+          ator_nome: string
+          beneficiario_id: string | null
+          categoria: string
+          created_at: string
+          descricao: string | null
+          edicao_id: string
+          entidade_id: string | null
+          entidade_tipo: string
+          id: string
+          metadados: NonNullable<Json>
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          ator_id?: string | null
+          ator_nome?: string
+          beneficiario_id?: string | null
+          categoria: string
+          created_at?: string
+          descricao?: string | null
+          edicao_id: string
+          entidade_id?: string | null
+          entidade_tipo: string
+          id?: string
+          metadados?: NonNullable<Json>
+          titulo: string
+        }
+        Update: {
+          acao?: string
+          ator_id?: string | null
+          ator_nome?: string
+          beneficiario_id?: string | null
+          categoria?: string
+          created_at?: string
+          descricao?: string | null
+          edicao_id?: string
+          entidade_id?: string | null
+          entidade_tipo?: string
+          id?: string
+          metadados?: NonNullable<Json>
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logs_movimentacoes_ator_id_fkey"
+            columns: ["ator_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logs_movimentacoes_edicao_id_fkey"
+            columns: ["edicao_id"]
+            isOneToOne: false
+            referencedRelation: "edicoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portal_resumo_edicoes: {
         Row: {
           ano: number

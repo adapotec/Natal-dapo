@@ -16,6 +16,10 @@ import {
 import { Alert } from "@/components/ui/Alert";
 import { buttonClasses } from "@/components/ui/Button";
 import { TopbarSlot } from "@/components/layout/HeaderSlotContext";
+import {
+  DashboardActivityLogs,
+  type ActivityLogItem,
+} from "./DashboardActivityLogs";
 
 export interface FunnelItem {
   id: string;
@@ -42,6 +46,7 @@ export interface ToyBandStat {
 }
 
 export interface DashboardData {
+  edicaoId: string;
   edicaoTitulo: string;
   localRetirada: string;
   horarioRetirada: string;
@@ -58,6 +63,8 @@ export interface DashboardData {
   funnel: FunnelItem[];
   regioes: RegionStat[];
   toyBands: ToyBandStat[];
+  initialLogs: ActivityLogItem[];
+  initialHasMoreLogs: boolean;
 }
 
 function CircularProgress({
@@ -560,6 +567,13 @@ export function DashboardAnalyticsClient({
           </div>
         </section>
       </div>
+
+      {/* Banda 4: Histórico Unificado de Movimentações */}
+      <DashboardActivityLogs
+        edicaoId={data.edicaoId}
+        initialLogs={data.initialLogs}
+        initialHasMore={data.initialHasMoreLogs}
+      />
     </div>
   );
 }
