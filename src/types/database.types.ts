@@ -706,6 +706,8 @@ export type Database = {
           p_beneficiario_id: string
           p_crianca_id: string
           p_edicao_id: string
+          p_faixa_etaria_estoque?: string
+          p_genero_estoque?: string
           p_numero_senha: string
         }
         Returns: {

@@ -16,15 +16,20 @@ import { createClient } from "@/lib/supabase/client";
 import {
   FAIXAS_ETARIAS,
   GENEROS_CRIANCA,
+  GENEROS_ESTOQUE,
+  GENERO_LABELS,
   REGIOES_CANONICAS,
   STATUS_CONTATO_META,
   STATUS_CONTATO_OPTIONS,
+  type FaixaEtaria,
+  type GeneroEstoque,
   type SaldoEstoqueResponse,
   type StatusContato,
 } from "@/lib/domain/constants";
 import {
   calcularFaixaEtaria,
   calcularPendenciasCadastro,
+  getToySaldoDisponivel,
   sanitizarCampoTelefone,
   traduzirErroRpc,
 } from "@/lib/domain/normalizers";
@@ -159,6 +164,8 @@ export function FamiliaFichaModal({
   const [tab, setTab] = useState<"senhas" | "cadastro">("senhas");
   const [cestaInput, setCestaInput] = useState("");
   const [toyInputs, setToyInputs] = useState<Record<string, string>>({});
+  const [toyFaixas, setToyFaixas] = useState<Record<string, FaixaEtaria>>({});
+  const [toyGeneros, setToyGeneros] = useState<Record<string, GeneroEstoque>>({});
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmDeleteChildId, setConfirmDeleteChildId] = useState<string | null>(null);
   const [confirmDeleteFamily, setConfirmDeleteFamily] = useState(false);
@@ -208,17 +215,11 @@ export function FamiliaFichaModal({
           favorito: Boolean(family.favorito),
         };
 
-  function getToySaldoForChild(faixa: string | null, genero: string | null): number {
-    if (!saldo || !faixa || !genero) return 0;
-    const esp =
-      saldo.brinquedos_matriz.find(
-        (m) => m.faixa_etaria === faixa && m.genero === genero
-      )?.disponivel ?? 0;
-    const uni =
-      saldo.brinquedos_matriz.find(
-        (m) => m.faixa_etaria === faixa && m.genero === "unissex"
-      )?.disponivel ?? 0;
-    return esp + uni;
+  function getBandTotalAvailable(faixa: FaixaEtaria): number {
+    if (!saldo) return 0;
+    return saldo.brinquedos_matriz
+      .filter((m) => m.faixa_etaria === faixa)
+      .reduce((acc, m) => acc + m.disponivel, 0);
   }
 
   async function syncFamilyAndSaldo(refreshSaldo = false) {
@@ -469,7 +470,11 @@ export function FamiliaFichaModal({
     });
   }
 
-  async function handleVincularBrinquedo(criancaId: string) {
+  async function handleVincularBrinquedo(
+    criancaId: string,
+    targetFaixa: FaixaEtaria,
+    targetGenero: GeneroEstoque
+  ) {
     if (!family || !isAdmin) return;
     const rawNum = toyInputs[criancaId] ?? "";
     if (!rawNum.trim()) return;
@@ -481,6 +486,8 @@ export function FamiliaFichaModal({
       p_beneficiario_id: family.id,
       p_crianca_id: criancaId,
       p_numero_senha: rawNum,
+      p_faixa_etaria_estoque: targetFaixa,
+      p_genero_estoque: targetGenero,
     });
 
     if (error) {
@@ -489,9 +496,22 @@ export function FamiliaFichaModal({
       return;
     }
     setToyInputs((prev) => ({ ...prev, [criancaId]: "" }));
+    setToyFaixas((prev) => {
+      const next = { ...prev };
+      delete next[criancaId];
+      return next;
+    });
+    setToyGeneros((prev) => {
+      const next = { ...prev };
+      delete next[criancaId];
+      return next;
+    });
     await syncFamilyAndSaldo(true);
     setActionLoading(false);
-    setModalFeedback({ type: "ok", msg: "Senha de brinquedo vinculada com sucesso!" });
+    setModalFeedback({
+      type: "ok",
+      msg: `Senha de brinquedo vinculada (${targetFaixa} • ${GENERO_LABELS[targetGenero]})!`,
+    });
   }
 
   async function handleWaitlistCesta(prioridade: boolean) {
@@ -618,6 +638,8 @@ export function FamiliaFichaModal({
           setConfirmDeleteChildId(null);
           setConfirmDeleteFamily(false);
           setShowExtraCesta(false);
+          setToyFaixas({});
+          setToyGeneros({});
           setFormState(null);
           onClose();
         }
@@ -893,7 +915,21 @@ export function FamiliaFichaModal({
                     e.tipo === "brinquedo" &&
                     e.status === "aguardando"
                 );
-                const dispCat = getToySaldoForChild(c.faixa_etaria, c.genero);
+                const dispCat = getToySaldoDisponivel(saldo, c.faixa_etaria, c.genero);
+                const targetFaixa: FaixaEtaria =
+                  toyFaixas[c.id] ?? (c.faixa_etaria as FaixaEtaria) ?? "0-5";
+                const targetGenero: GeneroEstoque =
+                  toyGeneros[c.id] ?? (c.genero as GeneroEstoque) ?? "unissex";
+                const dispTarget = getToySaldoDisponivel(
+                  saldo,
+                  targetFaixa,
+                  targetGenero
+                );
+                const totalBrinquedosDisponiveis =
+                  saldo?.brinquedos_total.disponivel ?? 0;
+                const isCustomToyCategory =
+                  Boolean(c.faixa_etaria && c.genero) &&
+                  (targetFaixa !== c.faixa_etaria || targetGenero !== c.genero);
 
                 return (
                   <div
@@ -1019,76 +1055,171 @@ export function FamiliaFichaModal({
                               de espera.
                             </p>
                           )
-                        ) : dispCat > 0 ? (
-                          <div className="space-y-2.5">
-                            {isAdmin ? (
-                              <div className="flex flex-col sm:flex-row gap-2 items-end">
-                                <div className="flex-1 w-full">
-                                  <FieldLabel htmlFor={`toy-num-${c.id}`}>
-                                    {eb
-                                      ? "Ou liberar e vincular nº do brinquedo (B10 ou 10)"
-                                      : "Nº do brinquedo (B10 ou 10)"}
-                                  </FieldLabel>
-                                  <input
-                                    id={`toy-num-${c.id}`}
-                                    type="text"
-                                    value={toyInputs[c.id] ?? ""}
-                                    onChange={(e) =>
-                                      setToyInputs((prev) => ({
-                                        ...prev,
-                                        [c.id]: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex.: B10 ou 10"
-                                    className={swissInputClass}
-                                  />
-                                </div>
-                                <Button
-                                  variant="primary"
-                                  size="md"
-                                  disabled={actionLoading}
-                                  onClick={() => handleVincularBrinquedo(c.id)}
-                                  className="shrink-0 w-full sm:w-auto"
-                                >
-                                  Vincular B
-                                </Button>
+                        ) : (
+                          <div className="space-y-3">
+                            {totalBrinquedosDisponiveis > 0 && (
+                              <div className="space-y-2.5">
+                                {isAdmin ? (
+                                  <>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <div>
+                                        <FieldLabel htmlFor={`toy-band-${c.id}`}>
+                                          Faixa do brinquedo
+                                        </FieldLabel>
+                                        <select
+                                          id={`toy-band-${c.id}`}
+                                          value={targetFaixa}
+                                          onChange={(e) =>
+                                            setToyFaixas((prev) => ({
+                                              ...prev,
+                                              [c.id]: e.target.value as FaixaEtaria,
+                                            }))
+                                          }
+                                          className={swissSelectClass}
+                                        >
+                                          {FAIXAS_ETARIAS.map((f) => {
+                                            const bandTotal = getBandTotalAvailable(f);
+                                            const isChildBand = f === c.faixa_etaria;
+                                            return (
+                                              <option key={f} value={f}>
+                                                {f} anos
+                                                {isChildBand ? " (faixa da criança)" : ""} •{" "}
+                                                {bandTotal} livre(s)
+                                              </option>
+                                            );
+                                          })}
+                                        </select>
+                                      </div>
+
+                                      <div>
+                                        <FieldLabel htmlFor={`toy-gen-${c.id}`}>
+                                          Categoria / gênero do estoque
+                                        </FieldLabel>
+                                        <select
+                                          id={`toy-gen-${c.id}`}
+                                          value={targetGenero}
+                                          onChange={(e) =>
+                                            setToyGeneros((prev) => ({
+                                              ...prev,
+                                              [c.id]: e.target.value as GeneroEstoque,
+                                            }))
+                                          }
+                                          className={swissSelectClass}
+                                        >
+                                          {GENEROS_ESTOQUE.map((g) => {
+                                            const gSaldo = getToySaldoDisponivel(
+                                              saldo,
+                                              targetFaixa,
+                                              g
+                                            );
+                                            return (
+                                              <option key={g} value={g}>
+                                                {GENERO_LABELS[g]} • saldo {gSaldo}
+                                              </option>
+                                            );
+                                          })}
+                                        </select>
+                                      </div>
+                                    </div>
+
+                                    {isCustomToyCategory && (
+                                      <p className="rounded-xl border border-amber-500/35 bg-[var(--color-warning-soft)] px-3 py-1.5 text-[11px] font-semibold text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)]">
+                                        Outra categoria selecionada: dará baixa em{" "}
+                                        {targetFaixa} anos •{" "}
+                                        {GENERO_LABELS[targetGenero]} (saldo:{" "}
+                                        {dispTarget}).
+                                      </p>
+                                    )}
+
+                                    <div className="flex flex-col sm:flex-row gap-2 items-end">
+                                      <div className="flex-1 w-full">
+                                        <FieldLabel htmlFor={`toy-num-${c.id}`}>
+                                          {eb
+                                            ? "Ou liberar e vincular nº do brinquedo (B10 ou 10)"
+                                            : "Nº do brinquedo (B10 ou 10)"}
+                                        </FieldLabel>
+                                        <input
+                                          id={`toy-num-${c.id}`}
+                                          type="text"
+                                          value={toyInputs[c.id] ?? ""}
+                                          onChange={(e) =>
+                                            setToyInputs((prev) => ({
+                                              ...prev,
+                                              [c.id]: e.target.value,
+                                            }))
+                                          }
+                                          placeholder="Ex.: B10 ou 10"
+                                          className={swissInputClass}
+                                        />
+                                      </div>
+                                      <Button
+                                        variant="primary"
+                                        size="md"
+                                        disabled={actionLoading || dispTarget <= 0}
+                                        onClick={() =>
+                                          handleVincularBrinquedo(
+                                            c.id,
+                                            targetFaixa,
+                                            targetGenero
+                                          )
+                                        }
+                                        className="shrink-0 w-full sm:w-auto"
+                                      >
+                                        Vincular B
+                                      </Button>
+                                    </div>
+
+                                    {dispTarget <= 0 && (
+                                      <p className="text-[11px] font-semibold text-[var(--color-danger)]">
+                                        Sem saldo em {targetFaixa} (
+                                        {GENERO_LABELS[targetGenero]}). Escolha outra faixa
+                                        ou gênero acima com estoque livre.
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="text-xs text-[var(--text-secondary)]">
+                                    Vinculação de senha de brinquedo [B] exclusiva para
+                                    Administradores.
+                                  </p>
+                                )}
                               </div>
-                            ) : (
-                              <p className="text-xs text-[var(--text-secondary)]">
-                                Vinculação de senha de brinquedo [B] exclusiva para
-                                Administradores.
-                              </p>
                             )}
 
                             {!eb && (
-                              <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-[11px] text-[var(--text-secondary)]">
-                                  Não prioritária? Inclua na espera mesmo com brinquedo livre.
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={actionLoading}
-                                  onClick={() => handleWaitlistBrinquedo(c, false)}
-                                >
-                                  <Clock className="h-3.5 w-3.5" />
-                                  Colocar na Espera (Sem prioridade)
-                                </Button>
-                              </div>
+                              dispCat > 0 ? (
+                                <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] text-[var(--text-secondary)]">
+                                    Não prioritária? Inclua na espera mesmo com brinquedo
+                                    livre.
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={actionLoading}
+                                    onClick={() => handleWaitlistBrinquedo(c, false)}
+                                  >
+                                    <Clock className="h-3.5 w-3.5" />
+                                    Colocar na Espera (Sem prioridade)
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="pt-2 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
+                                  <Button
+                                    variant="ink"
+                                    size="sm"
+                                    disabled={actionLoading}
+                                    onClick={() => handleWaitlistBrinquedo(c, true)}
+                                  >
+                                    Estoque {c.faixa_etaria} ({c.genero}) esgotado — Incluir
+                                    na Espera
+                                  </Button>
+                                </div>
+                              )
                             )}
                           </div>
-                        ) : !eb ? (
-                          <Button
-                            variant="ink"
-                            size="sm"
-                            disabled={actionLoading}
-                            onClick={() => handleWaitlistBrinquedo(c, true)}
-                          >
-                            Estoque {c.faixa_etaria} ({c.genero}) esgotado — Incluir na
-                            Espera
-                          </Button>
-                        ) : null}
+                        )}
                       </div>
                     )}
                   </div>

@@ -1,4 +1,8 @@
-import type { FaixaEtaria, GeneroCrianca } from "./constants";
+import type {
+  FaixaEtaria,
+  GeneroCrianca,
+  SaldoEstoqueResponse,
+} from "./constants";
 
 export function calcularFaixaEtaria(idade: number | null | undefined): FaixaEtaria | null {
   if (idade === null || idade === undefined || Number.isNaN(idade) || idade < 0) {
@@ -195,6 +199,33 @@ export function buildWhatsAppUrl(digits: string, message: string): string {
   return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;
 }
 
+/**
+ * Returns available toy stock for a target age band and gender, including unisex fallback.
+ */
+export function getToySaldoDisponivel(
+  saldo: SaldoEstoqueResponse | null,
+  faixa: string | null | undefined,
+  genero: string | null | undefined
+): number {
+  if (!saldo || !faixa || !genero) return 0;
+  if (genero === "unissex") {
+    return (
+      saldo.brinquedos_matriz.find(
+        (m) => m.faixa_etaria === faixa && m.genero === "unissex"
+      )?.disponivel ?? 0
+    );
+  }
+  const esp =
+    saldo.brinquedos_matriz.find(
+      (m) => m.faixa_etaria === faixa && m.genero === genero
+    )?.disponivel ?? 0;
+  const uni =
+    saldo.brinquedos_matriz.find(
+      (m) => m.faixa_etaria === faixa && m.genero === "unissex"
+    )?.disponivel ?? 0;
+  return esp + uni;
+}
+
 const AWAITING_CONFIRMATION_STATUSES = new Set([
   "mensagem_enviada",
   "sem_resposta",
@@ -242,6 +273,12 @@ export function traduzirErroRpc(errorMsg: string | undefined): string {
   }
   if (errorMsg.includes("CRIANCA_SEM_FAIXA_OU_GENERO")) {
     return "Preencha a idade/faixa etária e o gênero da criança antes de vincular a senha de brinquedo.";
+  }
+  if (errorMsg.includes("FAIXA_ESTOQUE_INVALIDA")) {
+    return "Faixa etária de estoque inválida. Selecione 0-5, 6-10 ou 11-17.";
+  }
+  if (errorMsg.includes("GENERO_ESTOQUE_INVALIDO")) {
+    return "Categoria de gênero inválida. Selecione Feminino, Masculino ou Unissex.";
   }
   if (errorMsg.includes("FORMATO_SENHA_CESTA_INVALIDO")) {
     return "Código inválido para cesta. Use o padrão C10 (ou apenas o número, ex.: 10).";

@@ -15,7 +15,10 @@ import { createClient } from "@/lib/supabase/client";
 import {
   FAIXAS_ETARIAS,
   GENEROS_CRIANCA,
+  GENEROS_ESTOQUE,
   GENERO_LABELS,
+  type FaixaEtaria,
+  type GeneroEstoque,
   type SaldoEstoqueResponse,
 } from "@/lib/domain/constants";
 import {
@@ -23,6 +26,7 @@ import {
   calcularFaixaEtaria,
   correspondeBuscaTexto,
   formatarTelefoneBR,
+  getToySaldoDisponivel,
   normalizarNumeroSenha,
   traduzirErroRpc,
 } from "@/lib/domain/normalizers";
@@ -101,6 +105,8 @@ export function EsperaClient({
   const [convertingItem, setConvertingItem] = useState<WaitlistEntry | null>(null);
   const [cancelingItem, setCancelingItem] = useState<WaitlistEntry | null>(null);
   const [ticketInput, setTicketInput] = useState("");
+  const [convertFaixa, setConvertFaixa] = useState<FaixaEtaria>("0-5");
+  const [convertGenero, setConvertGenero] = useState<GeneroEstoque>("unissex");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
@@ -205,6 +211,25 @@ export function EsperaClient({
     return item.criancas?.genero ?? item.genero_esperado;
   }
 
+  function openConvertModal(item: WaitlistEntry) {
+    setConvertingItem(item);
+    setTicketInput(item.tipo === "cesta" ? "C" : "B");
+    setFeedback(null);
+    if (item.tipo === "brinquedo") {
+      const defaultFaixa =
+        (item.criancas?.faixa_etaria as FaixaEtaria | null) ??
+        calcularFaixaEtaria(item.criancas?.idade) ??
+        (item.faixa_etaria_esperada as FaixaEtaria | null) ??
+        "0-5";
+      const defaultGenero =
+        (item.criancas?.genero as GeneroEstoque | null) ??
+        (item.genero_esperado as GeneroEstoque | null) ??
+        "unissex";
+      setConvertFaixa(defaultFaixa);
+      setConvertGenero(defaultGenero);
+    }
+  }
+
   async function handleConvertTicket(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdmin || !convertingItem) return;
@@ -248,6 +273,8 @@ export function EsperaClient({
           p_beneficiario_id: convertingItem.beneficiario_id,
           p_crianca_id: convertingItem.crianca_id,
           p_numero_senha: normalized,
+          p_faixa_etaria_estoque: convertFaixa,
+          p_genero_estoque: convertGenero,
         });
         if (error) {
           setFeedback({ type: "error", message: traduzirErroRpc(error.message) });
@@ -623,11 +650,7 @@ export function EsperaClient({
                         <Button
                           variant={item.tipo === "cesta" ? "pine" : "primary"}
                           size="sm"
-                          onClick={() => {
-                            setConvertingItem(item);
-                            setTicketInput(item.tipo === "cesta" ? "C" : "B");
-                            setFeedback(null);
-                          }}
+                          onClick={() => openConvertModal(item)}
                         >
                           <Ticket className="h-4 w-4" />
                           Converter em Senha
@@ -677,6 +700,79 @@ export function EsperaClient({
               se já é momento de liberar uma sobra antes de vincular a senha.
             </Alert>
           )}
+          {convertingItem?.tipo === "brinquedo" && (
+            <div className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)]/70 p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <FieldLabel htmlFor="convert-toy-band">
+                    Faixa do brinquedo (estoque)
+                  </FieldLabel>
+                  <select
+                    id="convert-toy-band"
+                    value={convertFaixa}
+                    onChange={(e) => setConvertFaixa(e.target.value as FaixaEtaria)}
+                    className={swissSelectClass}
+                  >
+                    {FAIXAS_ETARIAS.map((f) => {
+                      const bandTotal = (saldoAtual?.brinquedos_matriz ?? [])
+                        .filter((m) => m.faixa_etaria === f)
+                        .reduce((acc, m) => acc + m.disponivel, 0);
+                      return (
+                        <option key={f} value={f}>
+                          {f} anos • {bandTotal} livre(s)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor="convert-toy-gen">
+                    Categoria / gênero do estoque
+                  </FieldLabel>
+                  <select
+                    id="convert-toy-gen"
+                    value={convertGenero}
+                    onChange={(e) => setConvertGenero(e.target.value as GeneroEstoque)}
+                    className={swissSelectClass}
+                  >
+                    {GENEROS_ESTOQUE.map((g) => {
+                      const gSaldo = getToySaldoDisponivel(
+                        saldoAtual,
+                        convertFaixa,
+                        g
+                      );
+                      return (
+                        <option key={g} value={g}>
+                          {GENERO_LABELS[g]} • saldo {gSaldo}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              <p className="text-xs text-[var(--text-secondary)]">
+                Saldo na categoria escolhida:{" "}
+                <strong
+                  className={
+                    getToySaldoDisponivel(saldoAtual, convertFaixa, convertGenero) > 0
+                      ? "text-[var(--color-success)]"
+                      : "text-[var(--color-danger)]"
+                  }
+                >
+                  {getToySaldoDisponivel(saldoAtual, convertFaixa, convertGenero)}
+                </strong>
+                {convertingItem.criancas?.faixa_etaria &&
+                  convertFaixa !== convertingItem.criancas.faixa_etaria && (
+                    <span className="ml-1.5 text-[var(--raw-marrom)] dark:text-[var(--raw-amarelo)] font-semibold">
+                      • Outra faixa (criança: {convertingItem.criancas.faixa_etaria})
+                    </span>
+                  )}
+              </p>
+            </div>
+          )}
+
           <div>
             <FieldLabel htmlFor="convert-ticket-number">
               Número da senha (
@@ -693,8 +789,7 @@ export function EsperaClient({
               className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-secondary)] px-4 font-mono-data text-2xl font-bold tracking-wider text-[var(--text-primary)] focus:border-[var(--color-primary)] focus:bg-[var(--bg-elevated)] focus:outline-none"
             />
             <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-              O banco valida o saldo disponível de{" "}
-              {convertingItem?.tipo === "cesta" ? "cestas" : "brinquedos"} e converte este
+              O banco valida o saldo disponível na categoria selecionada e converte este
               registro automaticamente.
             </p>
           </div>
@@ -706,7 +801,11 @@ export function EsperaClient({
             <Button
               type="submit"
               variant={convertingItem?.tipo === "cesta" ? "pine" : "primary"}
-              disabled={submitting}
+              disabled={
+                submitting ||
+                (convertingItem?.tipo === "brinquedo" &&
+                  getToySaldoDisponivel(saldoAtual, convertFaixa, convertGenero) <= 0)
+              }
             >
               {submitting ? "Vinculando..." : "Confirmar Vínculo"}
             </Button>
