@@ -6,6 +6,7 @@ import {
   AlertOctagon,
   CheckCircle2,
   CheckSquare,
+  ClipboardList,
   Gift,
   History,
   KeyRound,
@@ -36,6 +37,7 @@ import {
   type StepItem,
 } from "@/components/ui/ProgressStepper";
 import { TicketStub } from "@/components/ui/TicketStub";
+import { SenhasCestasOverview } from "./SenhasCestasOverview";
 
 export type BeneficiarioEntrega = Tables<"beneficiarios"> & {
   criancas: Tables<"criancas">[];
@@ -103,7 +105,7 @@ export function EntregaClient({
     return beneficiarios.map((b) => freshFamilies[b.id] ?? b);
   }, [beneficiarios, freshFamilies]);
 
-  const [mode, setMode] = useState<"senha" | "perdida">("senha");
+  const [mode, setMode] = useState<"senha" | "geral" | "perdida">("senha");
   const [prefix, setPrefix] = useState<"cesta" | "brinquedo">("cesta");
   const [ticketQuery, setTicketQuery] = useState("");
   const [nameQuery, setNameQuery] = useState("");
@@ -188,6 +190,7 @@ export function EntregaClient({
   }, [mode, nameQuery, mergedBeneficiarios]);
 
   const activeFamily = useMemo(() => {
+    if (mode === "geral") return null;
     if (mode === "senha") {
       return ticketMatch?.family ?? null;
     }
@@ -277,6 +280,14 @@ export function EntregaClient({
       setSelectedTicketIds([]);
     }
     inputRef.current?.focus();
+  }
+
+  function handleOpenTicketInPortaria(ticketCode: string) {
+    setMode("senha");
+    handleTicketInputChange(ticketCode);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   function selectLostFamily(family: BeneficiarioEntrega) {
@@ -526,6 +537,34 @@ export function EntregaClient({
               Por Código (C / B)
             </button>
 
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "geral"}
+              onClick={() => {
+                setMode("geral");
+                setJustConfirmedTicketIds([]);
+                setFeedback(null);
+              }}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition cursor-pointer ${
+                mode === "geral"
+                  ? "bg-[var(--color-success)] text-white shadow-xs"
+                  : "bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <ClipboardList className="h-4 w-4 shrink-0" />
+              <span>Painel de Senhas</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
+                  mode === "geral"
+                    ? "bg-white/20 text-white"
+                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                }`}
+              >
+                {metrics.cestasEntregues}/{metrics.cestasVinculadas}
+              </span>
+            </button>
+
             {isAdmin && (
               <button
                 type="button"
@@ -549,7 +588,9 @@ export function EntregaClient({
           </div>
 
           <span className="px-1 sm:px-2 text-[11px] sm:text-xs text-[var(--text-muted)]">
-            {!isAdmin
+            {mode === "geral"
+              ? "Visão geral de senhas C, famílias e crianças"
+              : !isAdmin
               ? "Consulta de senha C / B (somente leitura)"
               : mode === "senha"
               ? "Bipar ou digitar código físico C / B"
@@ -557,9 +598,16 @@ export function EntregaClient({
           </span>
         </div>
 
-        {/* Área Principal: Busca + Card de Conferência da Família */}
+        {/* Área Principal: Busca, Visão Geral ou Card de Conferência da Família */}
         <div className="space-y-4 min-w-0">
-          {mode === "senha" ? (
+          {mode === "geral" ? (
+            <SenhasCestasOverview
+              beneficiarios={mergedBeneficiarios}
+              profileNames={profileNames}
+              isAdmin={isAdmin}
+              onOpenInPortaria={handleOpenTicketInPortaria}
+            />
+          ) : mode === "senha" ? (
             <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)] card-contrast space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="grid grid-cols-2 gap-2 sm:w-60">
@@ -1008,10 +1056,11 @@ export function EntregaClient({
       </div>
 
       {/* Histórico / Logs de Movimentações Recentes */}
-      <section
-        aria-label="Movimentações recentes de entregas"
-        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)] card-contrast space-y-4"
-      >
+      {mode !== "geral" && (
+        <section
+          aria-label="Movimentações recentes de entregas"
+          className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)] card-contrast space-y-4"
+        >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-3">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
@@ -1116,7 +1165,8 @@ export function EntregaClient({
             })}
           </ul>
         )}
-      </section>
+        </section>
+      )}
 
       {/* Modal Cancelamento Admin */}
       <Modal
