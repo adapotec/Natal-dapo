@@ -37,6 +37,7 @@ import {
   type StepItem,
 } from "@/components/ui/ProgressStepper";
 import { TicketStub } from "@/components/ui/TicketStub";
+import { DeliveryProgressBar } from "./DeliveryProgressBar";
 import { SenhasCestasOverview } from "./SenhasCestasOverview";
 
 export type BeneficiarioEntrega = Tables<"beneficiarios"> & {
@@ -508,6 +509,13 @@ export function EntregaClient({
           exclusivos de Administradores.
         </Alert>
       )}
+
+      <DeliveryProgressBar
+        cestasEntregues={metrics.cestasEntregues}
+        cestasVinculadas={metrics.cestasVinculadas}
+        brinquedosEntregues={metrics.brinquedosEntregues}
+        brinquedosVinculados={metrics.brinquedosVinculados}
+      />
 
       {/* Barra Superior de Modo de Conferência (libera 100% da largura) */}
       <div className="space-y-4">
